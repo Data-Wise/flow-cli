@@ -1112,14 +1112,17 @@ export SAVANT_RENDER_VENV="$HOME/.venvs/savant-render"
 alias texra='texra --api-mode included'
 [[ ":$PATH:" == *":/opt/homebrew/opt/openjdk/bin:"* ]] || export PATH="/opt/homebrew/opt/openjdk/bin:$PATH"
 
-# --- Claude Code multi-account (added 2026-08-29) ---
-alias claude-personal="claude"
-alias claude-work="CLAUDE_CONFIG_DIR=\"$HOME/.claude-work\" claude"
+# --- Claude Code multi-account (revised 2026-12-14) ---
+# ~/.claude holds the research account (default `claude`); the personal
+# account lives in ~/.claude-personal.
+alias claude-research='claude'
+alias claude-personal='CLAUDE_CONFIG_DIR="$HOME/.claude-personal" claude'
 
-# Work-account variant of the flow-cli 'cc' dispatcher — reuses all cc
-# subcommands (yolo/plan/resume/etc.) but forces the Work config dir.
-# Named cc-work (not ccw) to avoid colliding with existing ccw/ccwp/ccwy
-# (cc wt / cc wt pick / cc wt yolo worktree shortcuts).
-cc-work() {
-  CLAUDE_CONFIG_DIR="$HOME/.claude-work" cc "$@"
-}
+# Personal-account variant of the flow-cli 'cc' dispatcher — reuses all cc
+# subcommands (yolo/plan/resume/etc.) but forces the personal config dir.
+# Named cc-personal (not ccp) to avoid colliding with short cc shortcuts.
+cc-personal() { CLAUDE_CONFIG_DIR="$HOME/.claude-personal" cc "$@"; }
+
+# Old names, kept for a while so muscle memory doesn't break.
+alias claude-work='echo "renamed: use claude-personal" >&2; claude-personal'
+cc-work() { echo "renamed: use cc-personal" >&2; cc-personal "$@"; }
