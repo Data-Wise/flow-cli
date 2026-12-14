@@ -1114,8 +1114,7 @@ alias texra='texra --api-mode included'
 
 # --- Claude Code multi-account (revised 2026-12-14) ---
 # ~/.claude holds the research account (default `claude`); the personal
-# account lives in ~/.claude-personal. See cc-config
-# reference/multi-account-claude.md.
+# account lives in ~/.claude-personal.
 alias claude-research='claude'
 alias claude-personal='CLAUDE_CONFIG_DIR="$HOME/.claude-personal" claude'
 
