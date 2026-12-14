@@ -1126,3 +1126,19 @@ cc-personal() { CLAUDE_CONFIG_DIR="$HOME/.claude-personal" cc "$@"; }
 # Old names, kept for a while so muscle memory doesn't break.
 alias claude-work='echo "renamed: use claude-personal" >&2; claude-personal'
 cc-work() { echo "renamed: use cc-personal" >&2; cc-personal "$@"; }
+
+# Which account Codex-delegated Claude jobs run on (read by the wrapper that
+# Codex runs as CLAUDE_CODE_EXECUTABLE). No argument: show the current one.
+# A job already running keeps its account; the next job follows the file.
+claude-use() {
+  local f="$HOME/.config/claude-account" cur=research
+  case "${1:-}" in
+    research|personal)
+      mkdir -p "${f:h}" && print -r -- "$1" > "$f" && print "Codex jobs now run on: $1" ;;
+    "")
+      [[ "$(cat "$f" 2>/dev/null)" == personal ]] && cur=personal
+      print "Codex jobs run on: $cur" ;;
+    *)
+      print -u2 "usage: claude-use [research|personal]"; return 2 ;;
+  esac
+}
