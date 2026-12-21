@@ -27,7 +27,7 @@ This file provides guidance to Claude Code when working with code in this reposi
 
 ## Git Workflow & Standards
 
-**CRITICAL:** Follow these mandatory workflow rules when developing for flow-cli.
+Follow these workflow rules when developing for flow-cli.
 
 ### Branch Architecture
 
@@ -37,7 +37,7 @@ This file provides guidance to Claude Code when working with code in this reposi
 
 **GitHub-side:** `main` has the `main-protection` ruleset (PR + required status checks). Since
 2026-09-23 `dev` has a deletion-only ruleset (`protect-dev-from-deletion`, id 23893566 — no
-push/PR/review rules, so commits to `dev` are still policed only by the local hook) and the repo
+push/PR/review rules, so GitHub does not block commits to `dev`, and the retired branch guard no longer polices them) and the repo
 auto-deletes merged head branches. The `dev` ruleset is load-bearing: release PRs use `dev` as
 head, and auto-delete removes an unprotected head branch on merge, so dropping it would delete
 `dev` at the next `dev→main` release.
@@ -57,7 +57,7 @@ head, and auto-delete removes an unprotected head branch on merge, so dropping i
 
 1. About to commit to main -> Redirect to PR workflow
 2. About to commit to dev -> Confirm if spec/planning commit
-3. Push to main/dev without PR -> Block, require PR
+3. Push to main without a PR, or push feature code to dev without a PR -> Block, require PR (spec, planning and docs commits may be pushed to dev)
 4. Working in worktree from planning session -> Stop, tell user new session
 5. About to implement code after creating worktree on dev -> STOP, write orchestration plan only
 
@@ -169,7 +169,7 @@ flow-cli/
 
 **After changes:** update `MASTER-DISPATCHER-GUIDE.md` + `QUICK-REFERENCE.md` + `mkdocs.yml`.
 
-**Release:** `./scripts/release.sh X.Y.Z` → commit → tag → push. It bumps `flow.plugin.zsh` FLOW_VERSION, `package.json`, `README.md`, `CLAUDE.md`, and every `man/man1/*.1` `.TH` line. Docs deploy automatically on push to `main` — never run `mkdocs gh-deploy` (the branch guard blocks the gh-pages push).
+**Release:** `./scripts/release.sh X.Y.Z` → commit → tag → push. It bumps `flow.plugin.zsh` FLOW_VERSION, `package.json`, `README.md`, `CLAUDE.md`, and every `man/man1/*.1` `.TH` line. Docs deploy automatically on push to `main` — never run `mkdocs gh-deploy` (`.github/workflows/docs.yml` runs the deploy).
 
 → Dispatcher template + patterns: [`docs/reference/MASTER-DISPATCHER-GUIDE.md`](docs/reference/MASTER-DISPATCHER-GUIDE.md)
 
@@ -188,7 +188,7 @@ flow-cli/
 
 ## Testing
 
-**85 registered suites, 12000+ test functions** (179 `test-*.zsh` files; 241 `.zsh` total under `tests/`). Run `./tests/run-all.sh` — baseline 84 passed / 0 failed / 0 timeout / 1 skipped (a required external tool is absent, e.g. himalaya).
+**Suites are registered in `tests/run-all.sh`.** Run `./tests/run-all.sh` — baseline: 0 failed, 0 timeout; the one recorded skip is a required external tool that is absent (e.g. himalaya). Reproduce any failure on `dev` and read the failing assertion before calling it pre-existing.
 
 `run-all.sh` takes an explicit `run_test` list, not a glob — **a new suite that isn't registered there never runs in CI**, even on a green PR.
 
