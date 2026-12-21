@@ -1,6 +1,6 @@
 # SPEC: Make `em` work on himalaya v3 (and v2.2.1)
 
-**Status:** revision 3, 2026-12-20 (after an adversarial review and a code review of PR #545, then a second adversarial review of revision 2)
+**Status:** revision 4, approved with decisions 2026-12-20 (after two adversarial reviews, a code review and a grill of the open questions)
 **Issue:** #542 | **Target:** v7.18.x
 
 ## Objective
@@ -115,23 +115,24 @@ and `watch` entries follow the decisions below.
    1.0.0 to 2.0.0.
 2. **Folder management.** v3 uses `mailbox create/delete`; v2 uses `imap create/delete`; expunge is
    `imap expunge` on both. With no IMAP backend, the v2 calls and expunge report "not supported on
-   this backend". *This amends the earlier "IMAP only" decision and needs confirmation.*
+   this backend". *Confirmed 2026-12-20; it amends the earlier "IMAP only" decision.*
 3. **Exit codes.** "Not available" and "not supported" use **exit 69** (EX_UNAVAILABLE), because the
    dispatcher already uses 2 for "discarded or cancelled" (`gate_result -eq 2`, callers return 0) and
    himalaya v3 uses 3 for partial errors. Existing callers are audited so none treats 69 as success.
 4. **Surface errors.** Wrappers stop using `2>/dev/null` and `2>&1 | jq` in ways that hide a missing
    subcommand. Stderr from himalaya is passed through on failure, with the wrapper's own message.
 5. **Disabled features.** `message watch`, `envelope watch` (so `em watch` and `lib/em-watch.zsh`) and
-   `flag list` print "not available on himalaya v2/v3" and exit 69. `flag list` can be rebuilt on
-   `envelope list --json`.
+   `flag list` print "not available on himalaya v2/v3" and exit 69. `flag list` stays disabled: nothing
+   in `lib/` calls `_em_hml_flags` with `list` (only add and remove are used).
 6. **Export consumers:** `em read` raw output, `_em_hml_headers` and `em thread` move to
    `message read --raw`; `em html` and the fzf HTML fallback move to `message read --json` (decoded
    HTML). If real-account checks show the output unusable, that consumer is disabled with exit 69 and
    rebuilt later.
-7. **Purge (`em rm --purge`).** It currently sets a `Deleted` flag and expunges. There is no `deleted`
-   flag, so purge becomes `message delete` (which purges from Trash, per himalaya's help) or an explicit
-   `imap expunge` of the trash folder, chosen in slice 2 after checking against the account. Until then
-   purge is disabled with exit 69 rather than silently moving mail.
+7. **Purge (`em rm --purge`).** The old path sets a `Deleted` flag and expunges, and there is no
+   `deleted` flag. Purge works only on messages already in the trash folder, through
+   `message delete -m <Trash> IDS`, which removes them for good. From any other folder it prints
+   "move to Trash first" and exits 69. A raw `imap store` plus expunge rebuild is rejected: it works on
+   sequence numbers and raw flags, so a mistake purges the wrong mail.
 8. **Flag names.** `em` lowercases flag names before calling himalaya, and its JSON consumers (`jq`
    matching `Seen`) are checked against the real `--json` flag spelling in slice 2.
 9. **Compose and reply flow.** Himalaya prints plain RFC 5322 and does not compile MML
@@ -144,8 +145,12 @@ and `watch` entries follow the decisions below.
     v2: upgrade to v3" and exits 69.
 11. **Backend detection.** Prefer pinning with `-b imap` and reading himalaya's own error over parsing
     `account list`, whose row shape (name, backends with a config block, default marker) is unverified
-    and does not say which backend a command uses. `himalaya json-schema` can settle `--json` shapes
-    offline (requires your permission to run, since it is a himalaya call).
+    and does not say which backend a command uses. `himalaya json-schema` (offline, prints schemas only)
+    is approved for slice 2 to pin the `--json` shapes.
+12. **Verification on a real account.** Reads (list, read, search) run on the real INBOX and are
+    read-only. Every flag, move, delete, reply and send check runs only on a self-addressed test message
+    in a throwaway folder `flow-em-test`, created and deleted with `em` itself. The e2e suite is gated
+    on that folder.
 
 ## Test strategy
 
@@ -205,7 +210,7 @@ write fail exactly as they do today (no worse). On v1 users now get a clear upgr
 - **Always:** run the stub suite and `tests/run-all.sh` before a PR; add any new himalaya spelling to
   the trees; send himalaya's stderr to the user when a call fails.
 - **Ask first:** changing the supported himalaya range; enabling a disabled feature with a new
-  design; running `himalaya json-schema` or any real-account command.
+  design; any write against the real account outside `flow-em-test`.
 - **Never:** run a destructive, send or flag-changing call against a real account from a test; hide a
   missing subcommand behind `2>/dev/null`; commit `.claude/settings.local.json`.
 
@@ -230,8 +235,6 @@ write fail exactly as they do today (no worse). On v1 users now get a clear upgr
 
 ## Open questions
 
-1. Confirm Decision 2: v3 `mailbox create/delete`, v2 `imap`, expunge via `imap` only.
-2. Is `flag list` worth rebuilding on `envelope list --json`, or disabled for good?
-3. Decision 7: purge by `message delete` from Trash, or by `imap expunge` of the trash folder? Decide
-   after the real-account check in slice 2.
-4. May slice 2's first step run `himalaya json-schema` (offline) to pin `--json` shapes?
+None blocking. Decided in the grill on 2026-12-20: folder management (Decision 2), `flag list`
+(Decision 5), purge (Decision 7), `json-schema` permission and real-account verification (Decisions
+11 and 12).
