@@ -19,15 +19,13 @@ flow-cli uses a **shared test framework** (`tests/test-framework.zsh`) with comp
 - ✅ **Clear** - Descriptive test names and colored pass/fail output
 - ✅ **Self-policing** - Dogfood scanner catches anti-patterns automatically
 
-### Test Statistics
+### Test suite expectations
 
-| Metric | Count |
+| Metric | Expectation |
 |--------|-------|
-| Test files | 179 `test-*.zsh` (241 `.zsh` total under `tests/`) |
-| Test suites (run-all.sh) | 85 total — 84 passed, 1 skipped, 0 failed |
-| Test functions | 12,000+ |
-| Expected skips | 1 (`e2e-em-dispatcher` — needs configured IMAP account) |
-| CI | runs the full suite on every PR (green on the Ubuntu runner) |
+| Test suites | Registered in `tests/run-all.sh`; expected 0 failed, 0 timeout |
+| Expected skips | `e2e-em-dispatcher` skips when no IMAP account is configured; other skips depend on available prerequisites |
+| CI | runs the full suite on every PR |
 
 ---
 
@@ -264,9 +262,7 @@ zsh tests/test-work.zsh
 ./tests/run-all.sh
 ```
 
-67 suites, ~12000 assertions. Expected: **66 passed, 0 failed, 0 timeout, 1 skipped**.
-The 1 skip is `e2e-em-dispatcher` (needs a configured IMAP account; skips cleanly
-otherwise). `run-all.sh` exits **0** when there are no failures or timeouts.
+`run-all.sh` exits **0** when there are no failures or timeouts. `e2e-em-dispatcher` skips when no IMAP account is configured.
 
 #### Skip semantics (exit code 77)
 
@@ -408,4 +404,3 @@ When adding new functionality:
 
 **Established:** v5.0.0 (2026-01-11)
 **Overhauled:** v7.4.0 (2026-02-16) — shared framework, mock registry, dogfood scanner
-**Test Count:** 179 `test-*.zsh` files, 12000+ assertions, 84 of 85 suites passing (1 skipped — tool absence)

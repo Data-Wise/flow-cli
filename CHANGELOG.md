@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `focus`/`catch`/`crumb`/`win --help` no longer written as data (#524, #525)
+- `claude-sync` commits what it adds and skips only `flow-test-sandbox` memory directories (#529-#531)
+- Test runner prints the last 40 lines of a failing suite, and `stat` flavor detection works with uutils on Ubuntu CI (#534, #536)
+- Test suites that write via `$PWD` run in a sandboxed working directory (#526, #527)
+- Docker completions `fpath` is set before `compinit` (#535)
+
+### Changed
+
+- Claude aliases point at `~/.claude-personal`; `claude-work`/`cc-work` remain as deprecated forwards; `claude-use` picks the account for Codex-delegated jobs (#538, #539)
+- `R` is aliased to `arf` and the radian config was dropped from the shipped `zshrc` (#533)
+
 ## [7.17.3] — 2026-09-09 — zshrc/zshenv fixes + docs currency
 
 ### Fixed
