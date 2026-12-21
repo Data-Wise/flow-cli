@@ -48,7 +48,14 @@ cat > "$FIX/docs/index.md" <<'EOT'
 !!! success "🎉 What's New in v1.2.3"
     item
 EOT
-cp "$FIX/README.md" "$FIX/README.md.orig"
+# Files release.sh edits on a real run; --check must leave all of them alone
+echo '{"version": "1.2.2"}' > "$FIX/package.json"
+echo 'flow-cli v1.2.2' > "$FIX/CLAUDE.md"
+echo 'FLOW_VERSION="1.2.2"' > "$FIX/flow.plugin.zsh"
+mkdir -p "$FIX/orig"
+for f in README.md docs/index.md package.json CLAUDE.md flow.plugin.zsh; do
+    mkdir -p "$FIX/orig/${f:h}"; cp "$FIX/$f" "$FIX/orig/$f"
+done
 
 check() { FLOW_RELEASE_ROOT="$FIX" bash "$RELEASE" "$@" 2>&1; }
 
@@ -70,8 +77,30 @@ t_one_stale_named() {
     [[ "$out" == *"docs/index.md"* && "$out" != *"README.md:"* ]] || { echo "$out"; return 1 }
 }
 t_prefix_not_matched() {
-    # v1.2.3 must not satisfy a request for v1.2.30 or v1.2
-    local out; out=$(check 1.2.30 --check); (( $? == 1 )) || { echo "1.2.30 passed"; return 1 }
+    # Headings naming only v1.2.30 / v1.2.3x must not satisfy a request for 1.2.3
+    local r_saved i_saved; r_saved=$(<"$FIX/README.md"); i_saved=$(<"$FIX/docs/index.md")
+    printf '## What'"'"'s New\n\n### v1.2.30: x\n\n### v1.2.3x: y\n' > "$FIX/README.md"
+    echo '!!! success "What'"'"'s New in v1.2.30"' > "$FIX/docs/index.md"
+    local out; out=$(check 1.2.3 --check); local rc=$?
+    echo "$r_saved" > "$FIX/README.md"; echo "$i_saved" > "$FIX/docs/index.md"
+    (( rc == 1 )) || { echo "v1.2.30 satisfied a request for 1.2.3 (rc=$rc)"; return 1 }
+}
+t_readme_section_only() {
+    # A matching heading outside "## What's New" must not count
+    local r_saved; r_saved=$(<"$FIX/README.md")
+    printf '## What'"'"'s New\n\n### v1.2.2: old\n\n## Changelog\n\n### v1.2.3: elsewhere\n' > "$FIX/README.md"
+    local out; out=$(check 1.2.3 --check); local rc=$?
+    echo "$r_saved" > "$FIX/README.md"
+    (( rc == 1 )) || { echo "heading outside What's New satisfied the guard"; return 1 }
+    [[ "$out" == *"README.md"* ]] || { echo "$out"; return 1 }
+}
+t_unknown_flag() {
+    local out; out=$(check 1.2.3 --chek); local rc=$?
+    (( rc == 2 )) || { echo "expected rc=2, got $rc: $out"; return 1 }
+}
+t_check_any_position() {
+    local out; out=$(check --check 1.2.3) || { echo "$out"; return 1 }
+    [[ "$out" == *"Guards passed"* ]] || { echo "$out"; return 1 }
 }
 t_skip_env() {
     local out; out=$(FLOW_RELEASE_SKIP_GUARDS=1 FLOW_RELEASE_ROOT="$FIX" bash "$RELEASE" 9.9.9 --check 2>&1) \
@@ -81,14 +110,22 @@ t_bad_version() {
     local out; out=$(check not-a-version --check); (( $? == 1 )) || { echo "accepted bad version"; return 1 }
 }
 t_no_edits() {
-    check 1.2.4 --check >/dev/null
-    cmp -s "$FIX/README.md" "$FIX/README.md.orig" || { echo "README.md changed"; return 1 }
+    # Current version passes the guards, so the run reaches the --check early exit
+    local out; out=$(check 1.2.3 --check) || { echo "$out"; return 1 }
+    [[ "$out" == *"Guards passed"* ]] || { echo "guards did not run: $out"; return 1 }
+    local f
+    for f in README.md docs/index.md package.json CLAUDE.md flow.plugin.zsh; do
+        cmp -s "$FIX/$f" "$FIX/orig/$f" || { echo "$f changed"; return 1 }
+    done
 }
 
 run_check "current What's New passes the guard"        t_current_passes
 run_check "stale What's New is refused, both named"    t_stale_refused
 run_check "only the stale block is named"              t_one_stale_named
-run_check "v1.2.3 does not satisfy v1.2.30"            t_prefix_not_matched
+run_check "v1.2.30 / v1.2.3x do not satisfy 1.2.3"     t_prefix_not_matched
+run_check "heading outside What's New does not count"  t_readme_section_only
+run_check "unknown flag is rejected (rc=2)"            t_unknown_flag
+run_check "--check works before the version"           t_check_any_position
 run_check "FLOW_RELEASE_SKIP_GUARDS=1 overrides"       t_skip_env
 run_check "malformed version is rejected"              t_bad_version
 run_check "--check edits nothing"                      t_no_edits
