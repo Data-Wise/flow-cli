@@ -761,6 +761,10 @@ result=$(function_name "arg1" "arg2")
 
 **1. Prepare Release (on dev branch):**
 ```bash
+# Update the README and docs/index.md "What's New" blocks first; the script
+# refuses to run until both name the version. Check without editing:
+./scripts/release.sh 5.10.0 --check
+
 # Update version numbers
 ./scripts/release.sh 5.10.0
 

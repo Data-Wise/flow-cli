@@ -169,7 +169,7 @@ flow-cli/
 
 **After changes:** update `MASTER-DISPATCHER-GUIDE.md` + `QUICK-REFERENCE.md` + `mkdocs.yml`.
 
-**Release:** `./scripts/release.sh X.Y.Z` → commit → tag → push. It bumps `flow.plugin.zsh` FLOW_VERSION, `package.json`, `README.md`, `CLAUDE.md`, and every `man/man1/*.1` `.TH` line. Docs deploy automatically on push to `main` — never run `mkdocs gh-deploy` (`.github/workflows/docs.yml` runs the deploy).
+**Release:** `./scripts/release.sh X.Y.Z` → commit → tag → push. It bumps `flow.plugin.zsh` FLOW_VERSION, `package.json`, `README.md`, `CLAUDE.md`, and every `man/man1/*.1` `.TH` line. It refuses to run unless the README and `docs/index.md` "What's New" blocks already name `vX.Y.Z` (`--check` runs the guards only; `FLOW_RELEASE_SKIP_GUARDS=1` overrides). Stage by explicit path, never `git add -A`. Docs deploy automatically on push to `main` — never run `mkdocs gh-deploy` (`.github/workflows/docs.yml` runs the deploy).
 
 → Dispatcher template + patterns: [`docs/reference/MASTER-DISPATCHER-GUIDE.md`](docs/reference/MASTER-DISPATCHER-GUIDE.md)
 
