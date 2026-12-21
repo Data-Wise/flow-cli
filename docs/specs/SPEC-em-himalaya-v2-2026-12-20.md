@@ -1,6 +1,6 @@
 # SPEC: Make `em` work on himalaya v3 (and v2.2.1)
 
-**Status:** revision 4, approved with decisions 2026-12-20 (after two adversarial reviews, a code review and a grill of the open questions)
+**Status:** revision 5, 2026-12-20 (after two adversarial reviews, two code reviews and a grill of the open questions)
 **Issue:** #542 | **Target:** v7.18.x
 
 ## Objective
@@ -35,7 +35,7 @@ Status is v2.2.1 / v3.0.0. On both: `--json` replaces `--output json`; there is 
 | Call site | v1 call as written | Status | v2/v3 replacement |
 |---|---|---|---|
 | `em-himalaya.zsh:209` | `envelope list -f $f --page-size N --output json` | differs / differs | `-m $f -s N --json` |
-| `em-himalaya.zsh:416-417` (keyword search) | `envelope list -f $f --output json subject KW` | MISSING / MISSING | `envelope search -m $f --json <query>`. **Query grammar differs:** v2 `subject <pattern>`, v3 `subject:<pattern>` (pimdir language). Needs a per-version query builder |
+| `em-himalaya.zsh:416-417` (keyword search) | `envelope list -f $f --output json subject KW` | MISSING / MISSING | `envelope search -m $f --json <query>`. **Query grammar differs:** v2 `subject <pattern>`, v3 `subject:<pattern>` (pimdir language). Needs a per-version query builder that quotes or escapes the user keyword for each grammar (a keyword such as `re: invoice`, or one containing `is:`, `and`, quotes or spaces, must match literally); tests use hostile keywords |
 | `em-himalaya.zsh:465` (unread count) | `envelope list -f $f --output json` then jq on `.flags` containing `Seen` | differs / differs | `-m $f --json`; the `Seen` match depends on the JSON flag spelling (unverified) |
 | `em-himalaya.zsh:253` | `message read -f $f ID` | differs / differs | `-m $f ID`. Reads leave flags alone unless `--seen` is passed, so `em read` passes `--seen` and the fzf preview does not. Default output is a header plus one summary line per MIME part, not the body: use `--raw` or `--json` |
 | `email-dispatcher.zsh:1337` (fzf preview heredoc) | `message read --no-headers --preview ID` | differs / differs | neither flag exists. Preview needs a redesign on `--raw` or `--json` and must not pass `--seen` |
@@ -111,8 +111,11 @@ and `watch` entries follow the decisions below.
 ## Decisions
 
 1. **Versions.** v3.0.0 primary, v2.2.1 best effort, v1 unsupported. The version is checked once per
-   run; v1 prints "himalaya 2.0 or newer is required" and exits. The doctor threshold moves from
-   1.0.0 to 2.0.0.
+   run; v1 prints "himalaya 2.0 or newer is required" and exits 69. Output that cannot be parsed, or no
+   himalaya on `PATH`, also exits 69 with a message naming the cause; it is never treated as v1 and never
+   as supported. The cached version is per shell session and keyed on the binary path and its
+   modification time, so `brew upgrade himalaya` in a live shell is picked up. The doctor threshold
+   moves from 1.0.0 to 2.0.0.
 2. **Folder management.** v3 uses `mailbox create/delete`; v2 uses `imap create/delete`; expunge is
    `imap expunge` on both. With no IMAP backend, the v2 calls and expunge report "not supported on
    this backend". *Confirmed 2026-12-20; it amends the earlier "IMAP only" decision.*
@@ -121,6 +124,9 @@ and `watch` entries follow the decisions below.
    himalaya v3 uses 3 for partial errors. Existing callers are audited so none treats 69 as success.
 4. **Surface errors.** Wrappers stop using `2>/dev/null` and `2>&1 | jq` in ways that hide a missing
    subcommand. Stderr from himalaya is passed through on failure, with the wrapper's own message.
+   One deliberate exception: snooze (`email-dispatcher.zsh:2788`) used to swallow a move failure as "best
+   effort, folder may not exist". It now creates the `Snoozed` folder first, and on any remaining failure
+   prints one clean warning and does not print the success line.
 5. **Disabled features.** `message watch`, `envelope watch` (so `em watch` and `lib/em-watch.zsh`) and
    `flag list` print "not available on himalaya v2/v3" and exit 69. `flag list` stays disabled: nothing
    in `lib/` calls `_em_hml_flags` with `list` (only add and remove are used).
@@ -130,7 +136,10 @@ and `watch` entries follow the decisions below.
    rebuilt later.
 7. **Purge (`em rm --purge`).** The old path sets a `Deleted` flag and expunges, and there is no
    `deleted` flag. Purge works only on messages already in the trash folder, through
-   `message delete -m <Trash> IDS`, which removes them for good. From any other folder it prints
+   `message delete -m <Trash> IDS`, which removes them for good (per himalaya's help; **unverified**,
+   and checked in slice 2, see Decision 12). The trash folder is found the way himalaya finds it: the
+   configured `mailbox.alias.trash`, else the backend's trash role, read from `account list --json` once
+   `json-schema` pins its shape, with `FLOW_EMAIL_TRASH_FOLDER` as the override. From any other folder it prints
    "move to Trash first" and exits 69. A raw `imap store` plus expunge rebuild is rejected: it works on
    sequence numbers and raw flags, so a mistake purges the wrong mail.
 8. **Flag names.** `em` lowercases flag names before calling himalaya, and its JSON consumers (`jq`
@@ -146,11 +155,18 @@ and `watch` entries follow the decisions below.
 11. **Backend detection.** Prefer pinning with `-b imap` and reading himalaya's own error over parsing
     `account list`, whose row shape (name, backends with a config block, default marker) is unverified
     and does not say which backend a command uses. `himalaya json-schema` (offline, prints schemas only)
-    is approved for slice 2 to pin the `--json` shapes.
-12. **Verification on a real account.** Reads (list, read, search) run on the real INBOX and are
-    read-only. Every flag, move, delete, reply and send check runs only on a self-addressed test message
-    in a throwaway folder `flow-em-test`, created and deleted with `em` itself. The e2e suite is gated
-    on that folder.
+    is approved for slice 2 to pin the `--json` shapes. Detection rule, tested in slice 1 with the stub:
+    a call pinned with `-b imap` that exits non-zero with himalaya's "backend not configured" class of
+    error (exact text recorded from the real binary in slice 2) maps to "not supported on this backend";
+    every other failure (auth, network, parse) passes himalaya's own stderr through unchanged and is
+    never relabeled.
+12. **Verification on a real account.** List, search and header reads run on the real INBOX without
+    `--seen`, and the check compares flags before and after to prove nothing changed. Anything that can
+    change state runs only on a message the check itself created in the throwaway folder
+    `flow-em-test` (created and deleted with `em`): `em read` (it passes `--seen`, which marks mail as
+    read), flag, move, delete, reply, send and **purge**. The purge check also confirms the trash-folder
+    discovery rule and that the message is really gone afterward, using a Trash-like folder
+    for the test. The e2e suite is gated on that folder and may write only inside it.
 
 ## Test strategy
 
@@ -181,8 +197,11 @@ and `watch` entries follow the decisions below.
     would change the first message of the real mailbox once the wrapper works on v3. The e2e suite is
     gated on `FLOW_TEST_REAL_HIMALAYA` and a sandbox account, and skips with exit 77 otherwise.
   - Destructive and send calls (`imap delete`, expunge, `message delete`, `message send`, himalaya's
-    `--send`) are stub-only. A test fails if any suite reaches the real binary with one of them.
-    (Distinct from the e2e script's own `--send` option.)
+    `--send`) are stub-only, except inside `flow-em-test` under the gating above. The guard is a wrapper
+    named `himalaya` that is the only copy on `PATH` for test runs, and it aborts a destructive or send
+    subcommand unless `FLOW_TEST_REAL_HIMALAYA` and the sandbox folder variable are both set. A test
+    that resets `PATH` or runs `sh -c`/`zsh -f` children is covered by a dedicated test that proves the
+    guard trips. (Distinct from the e2e script's own `--send` option.)
 
 ## Slices
 
@@ -202,8 +221,12 @@ and `watch` entries follow the decisions below.
 4. **Disabled features, docs and the rest.** Watch and `flag list` (Decision 5), the documentation and
    help text in section E, `completions/_em`, `man/man1/em.1`, and the `tests/cli/*` call sites.
 
-Each slice is its own PR. Slice 1 ships alone. On v2 and v3 it passes the version gate and fixes the folder commands; read and
-write fail exactly as they do today (no worse). On v1 users now get a clear upgrade message.
+Each slice is its own PR. Slice 1 ships alone. On v2 and v3 it passes the version gate and fixes the folder commands. Read and
+write still fail, and slice 1 lists the gated paths whose failure mode changes once the parser works,
+for example attachment listing (`lib/em-himalaya.zsh:602`, gated on version 1.2.0), which now takes the
+v1 `--output json` branch and fails with a different error than today. Each such path is either converted in slice 1
+or made to print the "not available" message. The gate runs on commands that never call himalaya
+(`em dash`, `em doctor`) only where the command needs himalaya. On v1 users get a clear upgrade message.
 
 ## Boundaries
 
@@ -211,7 +234,8 @@ write fail exactly as they do today (no worse). On v1 users now get a clear upgr
   the trees; send himalaya's stderr to the user when a call fails.
 - **Ask first:** changing the supported himalaya range; enabling a disabled feature with a new
   design; any write against the real account outside `flow-em-test`.
-- **Never:** run a destructive, send or flag-changing call against a real account from a test; hide a
+- **Never:** run a destructive, send or flag-changing call from a test against anything other than a
+  message that test created inside `flow-em-test`; call `message read --seen` on real INBOX mail; hide a
   missing subcommand behind `2>/dev/null`; commit `.claude/settings.local.json`.
 
 ## Success criteria
