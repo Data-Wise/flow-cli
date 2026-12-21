@@ -4,7 +4,7 @@
 | ---------- | ------------------------------------------------------------------------------------------------------------------------- |
 | **Branch** | `feature/docs-currency` (worktree `~/.git-worktrees/flow-cli/docs-currency`)                                              |
 | **Base**   | `origin/dev` at `0b4e188cf`                                                                                               |
-| **Spec**   | `docs/specs/SPEC-docs-currency-2026-12-20.md` (v4); decisions in `docs/specs/GRILL-open-items-2026-12-20.md`              |
+| **Spec**   | `docs/specs/SPEC-docs-currency-2026-12-20.md` (v4)              |
 | **Goal**   | Docs only: fill the unreleased changelog and remove the conflicting test counts. Teaching docs are excluded (decision 7). |
 
 ## Why a worktree
