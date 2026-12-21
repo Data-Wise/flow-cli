@@ -41,6 +41,7 @@ In each of `CHANGELOG.md` and `docs/CHANGELOG.md`, replace the span from the exi
 ## [Unreleased]
 
 ### Fixed
+
 - `focus`/`catch`/`crumb`/`win --help` no longer written as data (#524, #525)
 - `claude-sync` commits what it adds and skips only `flow-test-sandbox` memory directories (#529-#531)
 - Test runner prints the last 40 lines of a failing suite, and `stat` flavor detection works with uutils on Ubuntu CI (#534, #536)
@@ -48,6 +49,7 @@ In each of `CHANGELOG.md` and `docs/CHANGELOG.md`, replace the span from the exi
 - Docker completions `fpath` is set before `compinit` (#535)
 
 ### Changed
+
 - Claude aliases point at `~/.claude-personal`; `claude-work`/`cc-work` remain as deprecated forwards; `claude-use` picks the account for Codex-delegated jobs (#538, #539)
 - `R` is aliased to `arf` and the radian config was dropped from the shipped `zshrc` (#533)
 ```
@@ -77,11 +79,11 @@ Details marked "40 lines", "Ubuntu CI" and "deprecated forwards" come from the c
 
 ## Acceptance
 
-1. `zsh tests/test-changelog-parity.zsh` passes, and in each changelog `grep -c '^## \[Unreleased\]'` prints 1, the body equals the C1 block, and the diff ends before `## [7.17.3]`. (The parity test alone also passes when both headings are missing or both bodies are identically wrong.)
+1. `FLOW_DEBUG=0 zsh tests/test-changelog-parity.zsh` passes (bare `zsh` fails with `FLOW_DEBUG: parameter not set`; `run-all.sh` sets it), and in each changelog `grep -c '^## \[Unreleased\]'` prints 1, the body equals the C1 block, and the diff ends before `## [7.17.3]`. (The parity test alone also passes when both headings are missing or both bodies are identically wrong.)
 2. `mkdocs build --strict -d <scratch dir> > <scratch dir>.log 2>&1` exits 0 and the log has no warnings.
 3. `npx --no-install prettier --check <changed paths>` passes; run it on the same paths before the edits so a baseline failure is not blamed on them.
 4. Content checks: the `TESTING.md` replacements, deletions, rename and `CI` row match C4. `grep -nE '\b(85|84|67|66|179)\b' docs/guides/TESTING.md` is reviewed hit by hit (exit 1 = no match, exit 2 = error).
-5. Scope: record `git status --porcelain` and the starting commit first; afterwards `git diff --stat <starting commit>` and `git status --porcelain` show only `CHANGELOG.md`, `docs/CHANGELOG.md`, `docs/guides/TESTING.md`, and these two spec docs (`SPEC-docs-currency-2026-12-20.md`, `GRILL-open-items-2026-12-20.md`); no non-`.md` file; read the full diff of each allowed file.
+5. Scope: record `git status --porcelain` and the starting commit first; afterwards `git diff --stat <starting commit>` and `git status --porcelain` show only `CHANGELOG.md`, `docs/CHANGELOG.md`, `docs/guides/TESTING.md`, and this spec (`SPEC-docs-currency-2026-12-20.md`); no non-`.md` file; read the full diff of each allowed file.
 6. `scripts/lint-docs.sh` diagnostics for the changed files are compared before and after by file, rule and affected text, allowing for shifted line numbers; no newly introduced diagnostic.
 7. Re-run `bash scripts/check-doc-updates.sh --since 00f449c49` and record a disposition, with a supporting reference, for each warning (or each explicitly listed set that shares a rationale) in the PR description. It is a review aid, not a pass/fail gate.
 
