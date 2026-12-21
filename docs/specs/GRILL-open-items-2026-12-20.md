@@ -4,7 +4,7 @@
 |---|---|
 | **Date** | 2026-12-20 |
 | **Target** | Open items: docs spec C1-C4, "What's New" drift, cc-config rule issues, unversioned/dirty files, v7.18.0 timing |
-| **Related** | `SPEC-docs-currency-2026-12-20.md` (v3); cc-config issues #218, #221-#224 |
+| **Related** | `SPEC-docs-currency-2026-12-20.md` (v4); cc-config issues #218, #221-#224 |
 | **Revised** | After a Codex `sol` adversarial review of this ledger (decisions 1, 3, 4, 5, 6 and the order tightened) |
 
 ## Decisions
@@ -16,12 +16,14 @@
 5. **`.claude/settings.local.json` — untrack and gitignore, in its own PR.** `git rm --cached` plus a `.gitignore` entry, via a feature branch (non-`.md`, so not directly on `dev`), independent of the release guard. Before the deletion lands, copy the local file aside in every checkout that tracks it (flow-cli has a worktree, `feature-claude-personal-aliases`), then restore it after updating and verify `git ls-files` omits it and `git check-ignore` matches. History keeps old versions. `zsh/.zsh_plugins.zsh` (antidote-generated, tracked) is left as is.
 6. **cc-config #221-#223 triage — resolve #223 now; defer #221 and #222.** #223 is mechanical drift (counts, scope notes, stale dates, the `git branch -a | grep` check, the Read-token figure); check each correction against its current source before editing. #221 (cross-repo read scope, PR-watch authorization) and #222 (failing E2E on both branches) stay open; if an operation raises either question, pause that operation and settle the boundary first.
 
+7. **Teaching part — to be removed later; drop the teaching docs from the spec now.** The user decided on 2026-12-20 that the teaching part of flow-cli will be removed later, so the spec no longer adds `teach` rows, dispatcher-guide sections or changelog entries (the former C2, C3 and three changelog bullets). Consequence accepted: the code still ships `teach check` and `teach dashboard` (and the `teach week` fix), so the v7.18.0 notes and docs omit them until the removal is decided; if the removal is dropped, add that documentation back.
+
 ## Implementation order (handoff)
 
-1. Apply spec C1-C4 on `dev` (docs only, `.md`): `SPEC-docs-currency-2026-12-20.md` v3 and its acceptance checks.
+1. Apply spec C1-C2 (the unreleased changelog and the `TESTING.md` counts) on `dev` (docs only, `.md`): `SPEC-docs-currency-2026-12-20.md` v4 and its acceptance checks.
 2. Add the "What's New" guard to `release.sh` with tests (decision 2); land it on `dev`.
 3. Independent of the release, in any order: cc-config #223, the force-push line and #218, and #224 (decision 4); the `settings.local.json` untracking PR (decision 5).
-4. Release v7.18.0 from a clean checkout; preserve the unrelated local edits in their original checkout. In the release changes: bump versions with `release.sh`; promote the shared `[Unreleased]` entries into a `[7.18.0]` section in both changelogs; update both "What's New" blocks and the two C3 headings from "(unreleased)" to "(v7.18.0)"; run the guard; open the dev to main PR; verify the PR head and the required check before merge; then verify the tag, the GitHub release and the live docs version. Record how a failed preparation or deploy is recovered.
+4. Release v7.18.0 from a clean checkout; preserve the unrelated local edits in their original checkout. In the release changes: bump versions with `release.sh`; promote the shared `[Unreleased]` entries into a `[7.18.0]` section in both changelogs; update both "What's New" blocks; run the guard; open the dev to main PR; verify the PR head and the required check before merge; then verify the tag, the GitHub release and the live docs version. Record how a failed preparation or deploy is recovered.
 
 ## Open Questions
 
