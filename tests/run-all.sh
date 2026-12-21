@@ -283,6 +283,7 @@ run_test ./tests/test-status-schema.zsh
 run_test ./tests/test-lint-e2e.zsh
 run_test ./tests/test-teach-prompt-unit.zsh
 run_test ./tests/test-scholar-config-sync.zsh
+run_test ./tests/test-release-guard.zsh
 
 echo ""
 
