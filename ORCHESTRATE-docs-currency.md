@@ -1,11 +1,11 @@
 # ORCHESTRATE: docs-currency (C1 changelog, C2 TESTING.md)
 
-| | |
-|---|---|
-| **Branch** | `feature/docs-currency` (worktree `~/.git-worktrees/flow-cli/docs-currency`) |
-| **Base** | `origin/dev` at `0b4e188cf` |
-| **Spec** | `docs/specs/SPEC-docs-currency-2026-12-20.md` (v4); decisions in `docs/specs/GRILL-open-items-2026-12-20.md` |
-| **Goal** | Docs only: fill the unreleased changelog and remove the conflicting test counts. Teaching docs are excluded (decision 7). |
+|            |                                                                                                                           |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------- |
+| **Branch** | `feature/docs-currency` (worktree `~/.git-worktrees/flow-cli/docs-currency`)                                              |
+| **Base**   | `origin/dev` at `0b4e188cf`                                                                                               |
+| **Spec**   | `docs/specs/SPEC-docs-currency-2026-12-20.md` (v4); decisions in `docs/specs/GRILL-open-items-2026-12-20.md`              |
+| **Goal**   | Docs only: fill the unreleased changelog and remove the conflicting test counts. Teaching docs are excluded (decision 7). |
 
 ## Why a worktree
 
@@ -39,3 +39,7 @@ The main checkout (`~/projects/dev-tools/flow-cli`) holds two unrelated dirty fi
 ## Done when
 
 The PR is merged to `dev`, the main checkout still shows only the two unrelated dirty files with their SHA-256 prefixes unchanged (`21f8fafdb09d0e79` for `settings.local.json`, `00a424647799cda4` for `zsh/.zsh_plugins.zsh`), and the worktree is gone.
+
+## Tooling note (worktree)
+
+This worktree has no `node_modules` and no generated `.husky/_` folder, so `npx --no-install prettier` fails and the pre-commit hook (lint-staged) does **not** run on commits made here. Run formatting by hand with the main checkout's binary, read-only: `/Users/davood/projects/dev-tools/flow-cli/node_modules/.bin/prettier --check <paths>` (use `--write` on files you edited), and re-stage before committing. Alternatively run `npm ci` in the worktree.
