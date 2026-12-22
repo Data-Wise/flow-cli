@@ -1342,14 +1342,14 @@ if ! printf '%s\n' "\$msg" | jq -e 'has("text_body") or has("text")' >/dev/null 
   exit 1
 fi
 body=\$(printf '%s\n' "\$msg" | jq -r '${_EM_HML_JQ_MESSAGE} text')
-if [ -z "\$(printf '%s' "\$body" | tr -d '[:space:]')" ]; then
+if [ -z "\$(printf '%s' "\$body" | command tr -d '[:space:]')" ]; then
   if command -v w3m >/dev/null 2>&1; then
     body=\$(printf '%s\n' "\$msg" | jq -r '${_EM_HML_JQ_MESSAGE} html' | w3m -dump -T text/html -I UTF-8 -O UTF-8 -cols 72)
   else
     body=\$(printf '%s\n' "\$msg" | jq -r '${_EM_HML_JQ_MESSAGE} html | strip')
   fi
 fi
-if [ -z "\$(printf '%s' "\$body" | tr -d '[:space:]')" ]; then
+if [ -z "\$(printf '%s' "\$body" | command tr -d '[:space:]')" ]; then
   printf '  (no content)\n'
   exit 0
 fi
