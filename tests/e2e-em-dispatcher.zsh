@@ -332,8 +332,9 @@ test_send_template() {
         exit 77
     fi
 
-    local mml=$(_em_hml_template_write 2>/dev/null)
-    if [[ -n "$mml" ]]; then
+    local draft=$(_em_compose_draft "test@example.com" "Test" "Body")
+    if [[ -s "$draft" ]]; then
+        rm -f "$draft"
         return 0
     else
         echo "Template generation failed"

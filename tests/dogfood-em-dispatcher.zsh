@@ -139,18 +139,14 @@ adapter_fns=(
     _em_hml_check
     _em_hml_list
     _em_hml_read
-    _em_hml_send
-    _em_hml_reply
-    _em_hml_template_reply
-    _em_hml_template_write
-    _em_hml_template_send
+    _em_hml_draft
+    _em_hml_submit
     _em_hml_search
     _em_hml_folders
     _em_hml_unread_count
     _em_hml_attachments
     _em_hml_flags
     _em_hml_idle
-    _em_mml_inject_body
 )
 
 for fn in "${adapter_fns[@]}"; do
@@ -359,7 +355,7 @@ dispatcher_fns=(
     _em_classify
     _em_summarize
     _em_cache_cmd
-    _em_confirm_send
+    _em_safety_gate
 )
 
 for fn in "${dispatcher_fns[@]}"; do
@@ -392,37 +388,6 @@ run_test "FLOW_EMAIL_FOLDER default is INBOX" '
 run_test "FLOW_EMAIL_AI_TIMEOUT default is set" '
     [[ -n "$FLOW_EMAIL_AI_TIMEOUT" ]] || return 1
     (( FLOW_EMAIL_AI_TIMEOUT > 0 )) || return 1
-'
-
-echo ""
-
-# ============================================================================
-# SECTION 9: MML Inject Body (template helper)
-# ============================================================================
-
-echo "${CYAN}--- Section 9: MML Template Helpers ---${RESET}"
-
-run_test "MML body injection works" '
-    local mml="From: test@example.com
-To: user@example.com
-Subject: Test
-
-"
-    local result=$(_em_mml_inject_body "$mml" "Hello, this is the injected body.")
-    [[ "$result" == *"Hello, this is the injected body."* ]] || { echo "Body not found in result"; return 1; }
-    [[ "$result" == *"From: test@example.com"* ]] || { echo "Headers lost"; return 1; }
-'
-
-run_test "MML injection preserves headers" '
-    local mml="From: a@b.com
-To: c@d.com
-Subject: Test
-Content-Type: text/plain
-
-Original body here"
-    local result=$(_em_mml_inject_body "$mml" "New body")
-    [[ "$result" == *"Subject: Test"* ]] || return 1
-    [[ "$result" == *"New body"* ]] || return 1
 '
 
 echo ""

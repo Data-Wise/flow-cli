@@ -1144,16 +1144,14 @@ before drafting:
     Replying may go to ALL list members. Review carefully.
 ```
 
-### Discard Detection
+### Send, Cancel or Edit
 
-When reviewing drafts, himalaya offers "Send it" and "Discard it" options. `em` properly detects both
-outcomes using `script(1)` to capture the interactive terminal output:
+`em respond` shows each reply before it goes out and asks `[y/N/e]`:
 
-- **Send** — Counted as replied, marked in cache
-- **Discard** — Counted as skipped, not marked as replied
-- **Error** — Logged as warning, counted as skipped
-
-This prevents the counter from showing "1 replied" when you actually chose to discard.
+- **y**: sent, counted as replied and marked in the cache
+- **N** (default): not sent, counted as skipped. The draft is saved in `$FLOW_DATA_DIR/email-drafts/`
+- **e**: opens `$EDITOR`, then shows the draft again
+- **Error**: shown as a warning and counted as skipped. The draft file is kept
 
 ### AI Timeouts
 

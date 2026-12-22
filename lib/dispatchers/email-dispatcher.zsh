@@ -568,122 +568,183 @@ _em_read() {
 # TWO-PHASE SAFETY GATE (v2.0) — preview + confirm before send
 # ═══════════════════════════════════════════════════════════════════
 
+# The draft as _em_draft_parse last read it: from to cc bcc subject body
+typeset -gA _em_draft
+typeset -g _em_draft_error=""
+
+_em_draft_file() {
+    # Create an empty draft file, readable by the user only
+    # Returns: its path on stdout
+    # BSD mktemp only fills in X's at the end of a name, so .eml is added after
+    local tmpfile
+    tmpfile=$(mktemp "${TMPDIR:-/tmp}/em-draft-XXXXXX") || return 1
+    command mv -n "$tmpfile" "$tmpfile.eml" && [[ ! -e "$tmpfile" ]] && tmpfile+=".eml"
+    print -r -- "$tmpfile"
+}
+
 _em_compose_draft() {
     # Create temp draft file from to/subject/body
     # Args: $1=to, $2=subject, $3=body
     # Returns: path to temp file on stdout
-    local to="$1" subject="$2" body="$3"
     local tmpfile
-    tmpfile=$(mktemp "${TMPDIR:-/tmp}/em-draft-XXXXXX.eml")
-    chmod 0600 "$tmpfile"
-
+    tmpfile=$(_em_draft_file) || return 1
     {
-        echo "To: $to"
-        echo "Subject: $subject"
-        echo ""
-        [[ -n "$body" ]] && print -r -- "$body"
+        print -r -- "To: ${1//[$'\r\n']/ }"
+        print -r -- "Subject: ${2//[$'\r\n']/ }"
+        print
+        [[ -n "$3" ]] && print -r -- "$3"
     } > "$tmpfile"
+    print -r -- "$tmpfile"
+}
 
-    echo "$tmpfile"
+_em_draft_parse() {
+    # Read a draft into $_em_draft
+    # Args: draft text: From, To, Cc, Bcc and Subject lines, a blank line, body
+    # Returns: 0, or 1 with the reason in $_em_draft_error
+    setopt localoptions extendedglob
+    local rest="${1//$'\r'/}" line name value last=""
+    _em_draft=(from "" to "" cc "" bcc "" subject "" body "")
+    _em_draft_error=""
+
+    while [[ -n "$rest" ]]; do
+        line="${rest%%$'\n'*}"
+        [[ "$rest" == *$'\n'* ]] && rest="${rest#*$'\n'}" || rest=""
+        [[ "$line" == [[:space:]]# ]] && break
+
+        if [[ "$line" == [[:blank:]]* && -n "$last" ]]; then
+            # Folded: a line that starts with a space continues the one above
+            _em_draft[$last]+=" ${${line##[[:blank:]]##}%%[[:blank:]]##}"
+            continue
+        fi
+        if [[ "$line" != [A-Za-z-]##[[:blank:]]#:* ]]; then
+            _em_draft_error="Not a header: \"$line\" (leave a blank line between the headers and the text)"
+            return 1
+        fi
+        name="${(L)${line%%:*}%%[[:blank:]]##}"
+        value="${${${line#*:}##[[:blank:]]#}%%[[:blank:]]#}"
+        case "$name" in
+            to|cc|bcc)
+                [[ -n "${_em_draft[$name]}" && -n "$value" ]] && value="${_em_draft[$name]}, $value"
+                [[ -n "$value" ]] && _em_draft[$name]="$value"
+                ;;
+            from|subject)
+                if [[ -n "${_em_draft[$name]}" ]]; then
+                    _em_draft_error="More than one ${(C)name} line"
+                    return 1
+                fi
+                _em_draft[$name]="$value"
+                ;;
+            *)
+                _em_draft_error="em cannot send a \"${line%%:*}\" header (it knows From, To, Cc, Bcc and Subject)"
+                return 1
+                ;;
+        esac
+        last="$name"
+    done
+    _em_draft[body]="$rest"
+
+    if [[ -z "${${_em_draft[to]}//[[:space:],]/}" ]]; then
+        _em_draft_error="No recipient: fill in the To line"
+        return 1
+    fi
+}
+
+_em_draft_clean() {
+    # Drop control characters, so a quoted message cannot drive the terminal
+    LC_ALL=C command tr -d '\000-\010\013-\037\177'
+}
+
+_em_draft_preview() {
+    # Show the draft in $_em_draft
+    # Args: action_label, note
+    local label="$1" note="$2" rule="${(g::)_C_DIM}${(r:60::─:)}${(g::)_C_NC}"
+    local blue="${(g::)_C_BLUE}" dim="${(g::)_C_DIM}" off="${(g::)_C_NC}" field name
+    print
+    print -r -- "${(g::)_C_BOLD}${label} Preview${off}"
+    print -r -- "$rule"
+    for field in from to cc bcc subject; do
+        [[ -n "${_em_draft[$field]}" ]] || continue
+        name="${(C)field}:"
+        print -r -- "  ${blue}${(r:8:)name}${off} $(print -r -- "${_em_draft[$field]}" | _em_draft_clean)"
+    done
+    print
+    if [[ -z "${_em_draft[body]//[[:space:]]/}" ]]; then
+        _flow_log_warning "Empty email body"
+    else
+        local -a lines=("${(@f)_em_draft[body]}")
+        print -rl -- "${(@)lines[1,15]}" | _em_draft_clean
+        (( ${#lines} > 15 )) && print -r -- "  ${dim}... ($(( ${#lines} - 15 )) more lines)${off}"
+    fi
+    print -r -- "$rule"
+    [[ -n "$note" ]] && _flow_log_warning "$(print -r -- "$note" | _em_draft_clean)"
+    print
 }
 
 _em_safety_gate() {
     # Two-phase preview + confirm before send
     # Args: $1=draft_file, $2=action_label (e.g., "Send" or "Reply")
-    # Optional: $3=--force or --yes bypasses gate
+    # Optional: $3=--force or --yes bypasses gate, $4=note to show
     # Returns: 0=proceed, 1=error, 2=user-abort
-    #
-    # TOCTOU fix: read draft into variable BEFORE confirm, send from variable
-    local draft_file="$1"
-    local action_label="${2:-Send}"
-    local force_flag="$3"
+    # On 0, $_em_draft holds what the user approved. Send that, not the file:
+    # the file may change after the prompt (TOCTOU).
+    local draft_file="$1" action_label="${2:-Send}" force_flag="$3" note="$4"
+    local draft_content response
 
-    if [[ ! -f "$draft_file" ]]; then
-        _flow_log_error "Draft file not found: $draft_file"
-        return 1
-    fi
-
-    # Read draft into variable BEFORE user interaction (TOCTOU fix)
-    local draft_content
-    draft_content=$(<"$draft_file")
-
-    if [[ -z "$draft_content" ]]; then
-        _flow_log_error "Draft file is empty"
-        return 1
-    fi
-
-    # Force mode: skip preview/confirm
-    if [[ "$force_flag" == "--force" || "$force_flag" == "--yes" ]]; then
-        return 0
-    fi
-
-    # Parse header fields for preview
-    local to_line subject_line body_text
-    to_line=$(echo "$draft_content" | sed -n 's/^To: //p' | head -1)
-    subject_line=$(echo "$draft_content" | sed -n 's/^Subject: //p' | head -1)
-    body_text=$(echo "$draft_content" | awk '/^$/{found=1;next} found{print}')
-
-    # Check for empty body
-    if [[ -z "$body_text" || "$(echo "$body_text" | command tr -d '[:space:]')" == "" ]]; then
-        _flow_log_warning "Empty email body"
-    fi
-
-    # Phase 1: Preview
-    echo ""
-    echo -e "${_C_BOLD}${action_label} Preview${_C_NC}"
-    echo -e "${_C_DIM}$(printf '%.0s─' {1..60})${_C_NC}"
-    [[ -n "$to_line" ]] && echo -e "  ${_C_BLUE}To:${_C_NC}      $to_line"
-    [[ -n "$subject_line" ]] && echo -e "  ${_C_BLUE}Subject:${_C_NC} $subject_line"
-    echo ""
-    if [[ -n "$body_text" ]]; then
-        echo "$body_text" | head -15
-        local total_lines
-        total_lines=$(echo "$body_text" | wc -l | command tr -d ' ')
-        (( total_lines > 15 )) && echo -e "  ${_C_DIM}... ($((total_lines - 15)) more lines)${_C_NC}"
-    fi
-    echo -e "${_C_DIM}$(printf '%.0s─' {1..60})${_C_NC}"
-    echo ""
-
-    # Phase 2: Confirm [y/N/e]
     while true; do
-        printf "  ${action_label}? [y/N/e] "
-        local response
+        if [[ ! -f "$draft_file" ]]; then
+            _flow_log_error "Draft file not found: $draft_file"
+            return 1
+        fi
+        draft_content=$(<"$draft_file")
+        if [[ -z "$draft_content" ]]; then
+            _flow_log_error "Draft file is empty"
+            return 1
+        fi
+        _em_draft_parse "$draft_content"
+
+        if [[ "$force_flag" == "--force" || "$force_flag" == "--yes" ]]; then
+            [[ -n "$_em_draft_error" ]] && { _flow_log_error "$_em_draft_error"; return 1; }
+            [[ -n "$note" ]] && _flow_log_warning "$note"
+            return 0
+        fi
+
+        _em_draft_preview "$action_label" "$note"
+        if [[ -n "$_em_draft_error" ]]; then
+            _flow_log_error "$_em_draft_error"
+            printf "  Edit the draft? [e/N] "
+        else
+            printf "  ${action_label}? [y/N/e] "
+        fi
+        response=""
         read -r response
         case "$response" in
             [Yy]|[Yy]es)
-                return 0
+                # A draft that cannot be sent is shown again
+                [[ -z "$_em_draft_error" ]] && return 0
                 ;;
             [Ee]|edit)
-                # Re-open editor, then re-preview
-                _em_open_in_editor "$draft_file"
-                # Re-read after edit (content may have changed)
-                draft_content=$(<"$draft_file")
-                to_line=$(echo "$draft_content" | sed -n 's/^To: //p' | head -1)
-                subject_line=$(echo "$draft_content" | sed -n 's/^Subject: //p' | head -1)
-                body_text=$(echo "$draft_content" | awk '/^$/{found=1;next} found{print}')
-                echo ""
-                echo -e "${_C_BOLD}${action_label} Preview (updated)${_C_NC}"
-                echo -e "${_C_DIM}$(printf '%.0s─' {1..60})${_C_NC}"
-                [[ -n "$to_line" ]] && echo -e "  ${_C_BLUE}To:${_C_NC}      $to_line"
-                [[ -n "$subject_line" ]] && echo -e "  ${_C_BLUE}Subject:${_C_NC} $subject_line"
-                echo ""
-                if [[ -n "$body_text" ]]; then
-                    echo "$body_text" | head -15
-                fi
-                echo -e "${_C_DIM}$(printf '%.0s─' {1..60})${_C_NC}"
-                echo ""
+                _em_open_in_editor "$draft_file" || { _flow_log_error "The editor failed"; return 1; }
                 ;;
             *)
-                # Default is No — save draft and abort
-                local draft_dir="${FLOW_DATA_DIR}/email-drafts"
-                [[ -d "$draft_dir" ]] || mkdir -p "$draft_dir"
-                local saved="${draft_dir}/draft-$(date +%Y%m%d-%H%M%S).eml"
-                cp "$draft_file" "$saved"
-                _flow_log_info "Draft saved: $saved"
+                _em_draft_save "$draft_file" || return 1
                 return 2
                 ;;
         esac
     done
+}
+
+_em_draft_save() {
+    # Keep a copy of a draft that was not sent
+    # Args: $1=draft_file
+    local draft_dir="${FLOW_DATA_DIR}/email-drafts" stamp n=1
+    stamp=$(date +%Y%m%d-%H%M%S)
+    local saved="$draft_dir/draft-$stamp.eml"
+    while [[ -e "$saved" ]]; do saved="$draft_dir/draft-$stamp-$(( ++n )).eml"; done
+    if ! { command mkdir -p "$draft_dir" && command cp "$1" "$saved"; }; then
+        _flow_log_error "Could not save the draft in $draft_dir"
+        return 1
+    fi
+    _flow_log_info "Draft saved: $saved"
 }
 
 _em_draft_cleanup() {
@@ -691,6 +752,62 @@ _em_draft_cleanup() {
     # Args: $1=draft_file_path
     local draft_file="$1"
     [[ -n "$draft_file" && -f "$draft_file" ]] && rm -f "$draft_file"
+}
+
+_em_draft_finish() {
+    # Edit, preview, confirm and send a draft
+    # Args: compose|reply|forward, draft_file, force_flag, edit first (bool),
+    #       message_id, folder, note
+    # Returns: 0 = sent, 1 = not sent (draft kept), 2 = cancelled (draft saved),
+    #          130 = interrupted (draft kept)
+    setopt localoptions localtraps
+    local kind="$1" draft_file="$2" force_flag="$3" edit="$4" msg_id="$5" folder="$6" note="$7"
+    local -A _em_draft
+    local _em_draft_error="" rc sending=false
+    local -A label=(compose Send reply Reply forward Forward)
+    local -A sent_text=(compose "Email sent" reply "Reply sent" forward "Email forwarded")
+    trap 'return 130' INT TERM
+
+    if [[ "$edit" == true ]] && ! _em_open_in_editor "$draft_file"; then
+        _flow_log_error "The editor failed, so nothing was sent"
+        rc=1
+    else
+        _em_safety_gate "$draft_file" "${label[$kind]}" "$force_flag" "$note"; rc=$?
+        if (( rc == 0 )); then
+            sending=true
+            _em_hml_submit "$kind" "$msg_id" "$folder"; rc=$?
+            (( rc == 0 || rc == 130 )) || _flow_log_error "Not sent"
+        fi
+    fi
+
+    case $rc in
+        0)  _flow_log_success "${sent_text[$kind]}"
+            _em_draft_cleanup "$draft_file" ;;
+        2)  _em_draft_cleanup "$draft_file" ;;
+        *)  if [[ $rc == 130 && $sending == true ]]; then
+                _flow_log_warning "Interrupted while sending: check your Sent folder before you try again"
+            fi
+            [[ -s "$draft_file" ]] && _flow_log_info "Draft kept: $draft_file" ;;
+    esac
+    return $rc
+}
+
+_em_draft_from_message() {
+    # Draft a reply to a message, or a forward of it, then edit, confirm, send
+    # Args: reply|forward, message_id, folder, text, force_flag, edit first
+    #       (bool), extra himalaya flags (--all, --to=...)
+    # Returns: as _em_draft_finish
+    local kind="$1" msg_id="$2" folder="$3" text="$4" force_flag="$5" edit="$6"; shift 6
+    local draft_file rc
+    draft_file=$(_em_draft_file) || return 1
+    _em_hml_draft "$kind" "$msg_id" "$folder" "$text" "$@" > "$draft_file"; rc=$?
+    if (( rc != 0 )); then
+        _em_draft_cleanup "$draft_file"
+        _flow_log_error "Could not draft a $kind for email #${msg_id}"
+        (( rc == 69 )) && return 69
+        return 1
+    fi
+    _em_draft_finish "$kind" "$draft_file" "$force_flag" "$edit" "$msg_id" "$folder" "$_EM_HML_DRAFT_NOTE"
 }
 
 _em_v2_migration_notice() {
@@ -746,6 +863,8 @@ _em_send() {
         use_interactive=true
     fi
 
+    local ai_body="" draft_file
+
     # --- Path 1: Interactive send (prompts + $EDITOR) ---
     if [[ "$use_interactive" == "true" ]]; then
         # Prompt for missing fields interactively
@@ -764,7 +883,6 @@ _em_send() {
         fi
 
         # Optional AI draft from subject
-        local ai_body=""
         if [[ "$use_ai" == true && -n "$subject" && "$FLOW_EMAIL_AI" != "none" ]]; then
             _flow_log_info "Generating AI draft from subject..."
             ai_body=$(_em_ai_query "draft" \
@@ -772,45 +890,14 @@ _em_send() {
                 "Compose a professional email about: $subject" "$backend_override" 2>/dev/null)
             if [[ -n "$ai_body" ]]; then
                 _flow_log_success "AI draft ready — edit in \$EDITOR"
-            fi
-        fi
-
-        # Create temp file + open in $EDITOR
-        local draft_file
-        draft_file=$(_em_compose_draft "$to" "$subject" "$ai_body")
-
-        trap "_em_draft_cleanup ${(q)draft_file}" INT TERM
-        _em_open_in_editor "$draft_file"
-
-        # Two-phase safety gate
-        local gate_result
-        _em_safety_gate "$draft_file" "Send" "$force_flag"
-        gate_result=$?
-
-        if [[ $gate_result -eq 0 ]]; then
-            local send_content
-            send_content=$(<"$draft_file")
-            echo "$send_content" | himalaya message send
-            if [[ $? -eq 0 ]]; then
-                _flow_log_success "Email sent"
-                _em_draft_cleanup "$draft_file"
             else
-                _flow_log_error "Failed to send — draft preserved: $draft_file"
-                trap - INT TERM
-                return 1
+                _flow_log_warning "AI draft unavailable — composing from scratch"
             fi
-        elif [[ $gate_result -eq 2 ]]; then
-            _em_draft_cleanup "$draft_file"
-            trap - INT TERM
-            return 0
-        else
-            _em_draft_cleanup "$draft_file"
-            trap - INT TERM
-            return 1
         fi
 
-        trap - INT TERM
-        return 0
+        draft_file=$(_em_compose_draft "$to" "$subject" "$ai_body") || return 1
+        _em_draft_finish compose "$draft_file" "$force_flag" true
+        return $?
     fi
 
     # --- Path 2: Batch/non-interactive (--prompt or no TTY) ---
@@ -824,81 +911,28 @@ _em_send() {
     fi
 
     # Generate AI draft
-    local ai_body=""
-    if [[ "$use_ai" == true && "$FLOW_EMAIL_AI" != "none" ]]; then
-        _flow_log_info "Generating AI draft..."
+    if [[ "$use_ai" == true ]]; then
         local compose_input
         if [[ -n "$prompt_text" ]]; then
             compose_input="Write a professional email. User instructions: ${prompt_text}"
         else
             compose_input="Compose a professional email about: $subject"
         fi
-        ai_body=$(_em_ai_query "draft" \
-            "$(_em_ai_draft_prompt)" \
-            "$compose_input" "$backend_override" 2>/dev/null)
-        if [[ -n "$ai_body" ]]; then
-            _flow_log_success "AI draft ready"
-        else
+        if [[ "$FLOW_EMAIL_AI" != "none" ]]; then
+            _flow_log_info "Generating AI draft..."
+            ai_body=$(_em_ai_query "draft" \
+                "$(_em_ai_draft_prompt)" \
+                "$compose_input" "$backend_override" 2>/dev/null)
+        fi
+        if [[ -z "$ai_body" ]]; then
             _flow_log_error "Could not generate AI draft"
             return 1
         fi
+        _flow_log_success "AI draft ready"
     fi
 
-    # Build MML from himalaya template (includes From: header)
-    local mml
-    mml=$(_em_hml_template_write)
-    if [[ -z "$mml" ]]; then
-        _flow_log_error "Could not get mail template from himalaya"
-        return 1
-    fi
-
-    # Set To: and Subject: headers
-    mml=$(echo "$mml" | sed "s|^To:.*|To: $to|")
-    if [[ -n "$subject" ]]; then
-        mml=$(echo "$mml" | sed "s|^Subject:.*|Subject: $subject|")
-    fi
-
-    # Inject body
-    if [[ -n "$ai_body" ]]; then
-        mml=$(_em_mml_inject_body "$mml" "$ai_body")
-    fi
-
-    # Write to temp file for safety gate
-    local draft_file
-    draft_file=$(mktemp "${TMPDIR:-/tmp}/em-send-draft-XXXXXX.eml")
-    chmod 0600 "$draft_file"
-    echo "$mml" > "$draft_file"
-
-    trap "_em_draft_cleanup ${(q)draft_file}" INT TERM
-
-    local gate_result
-    _em_safety_gate "$draft_file" "Send" "$force_flag"
-    gate_result=$?
-
-    if [[ $gate_result -eq 0 ]]; then
-        local send_content
-        send_content=$(<"$draft_file")
-        echo "$send_content" | _em_hml_template_send
-        if [[ $? -eq 0 ]]; then
-            _flow_log_success "Email sent"
-            _em_draft_cleanup "$draft_file"
-        else
-            _flow_log_error "Failed to send — draft preserved: $draft_file"
-            trap - INT TERM
-            return 1
-        fi
-    elif [[ $gate_result -eq 2 ]]; then
-        _em_draft_cleanup "$draft_file"
-        trap - INT TERM
-        return 0
-    else
-        _em_draft_cleanup "$draft_file"
-        trap - INT TERM
-        return 1
-    fi
-
-    trap - INT TERM
-    return 0
+    draft_file=$(_em_compose_draft "$to" "$subject" "$ai_body") || return 1
+    _em_draft_finish compose "$draft_file" "$force_flag" false
 }
 
 _em_forward() {
@@ -935,15 +969,19 @@ _em_forward() {
         return 1
     fi
 
+    local folder="${FLOW_EMAIL_FOLDER:-INBOX}"
+    local -a extra=()
+    [[ -n "$to" ]] && extra=("--to=$to")
+
     # Smart path selection (same pattern as _em_reply)
     local use_interactive=false
     if [[ -z "$prompt_text" && -t 0 && -t 1 ]]; then
         use_interactive=true
     fi
 
-    # --- Path 1: Interactive forward (opens $EDITOR via himalaya) ---
+    # --- Path 1: Interactive forward (opens $EDITOR) ---
     if [[ "$use_interactive" == "true" ]]; then
-        _em_hml_forward "$msg_id" ""
+        _em_draft_from_message forward "$msg_id" "$folder" "" "$force_flag" true "${extra[@]}"
         return $?
     fi
 
@@ -955,13 +993,14 @@ _em_forward() {
     # Read original for AI context
     _flow_log_info "Fetching email #${msg_id}..."
     local content
-    content=$(_em_hml_read "$msg_id" plain)
+    content=$(_em_hml_read "$msg_id" plain "$folder")
     if [[ -z "$content" ]]; then
         _flow_log_error "Could not read email #${msg_id}"
         return 1
     fi
 
-    # Generate forwarding note via AI
+    # Generate forwarding note via AI. No cache key: under this ID the cache
+    # holds drafts of replies to the sender.
     local fwd_note=""
     if [[ "$FLOW_EMAIL_AI" != "none" && "$FLOW_EMAIL_AI" != "off" ]]; then
         local draft_prompt
@@ -970,58 +1009,14 @@ _em_forward() {
         else
             draft_prompt=$(_em_ai_draft_prompt)
         fi
-        fwd_note=$(_em_ai_query "draft" "$draft_prompt" "$content" "$backend_override" "$msg_id")
+        fwd_note=$(_em_ai_query "draft" "$draft_prompt" "$content" "$backend_override")
     fi
-
-    # Get MML forward template (includes forwarded content)
-    local mml
-    mml=$(_em_hml_template_forward "$msg_id")
-
-    # Inject forwarding note if we have one
-    if [[ -n "$fwd_note" ]]; then
-        mml=$(_em_mml_inject_body "$mml" "$fwd_note")
-    fi
-
-    # Inject recipient if provided
-    if [[ -n "$to" ]]; then
-        mml=$(echo "$mml" | sed "s|^To:.*|To: $to|")
-    fi
-
-    # Write to temp file for safety gate
-    local draft_file
-    draft_file=$(mktemp "${TMPDIR:-/tmp}/em-forward-draft-XXXXXX.eml")
-    chmod 0600 "$draft_file"
-    echo "$mml" > "$draft_file"
-
-    trap "_em_draft_cleanup ${(q)draft_file}" INT TERM
-
-    local gate_result
-    _em_safety_gate "$draft_file" "Forward" "$force_flag"
-    gate_result=$?
-
-    if [[ $gate_result -eq 0 ]]; then
-        local send_content
-        send_content=$(<"$draft_file")
-        echo "$send_content" | _em_hml_template_send
-        if [[ $? -eq 0 ]]; then
-            _flow_log_success "Email forwarded"
-            _em_draft_cleanup "$draft_file"
-        else
-            _flow_log_error "Failed to forward — draft preserved: $draft_file"
-            trap - INT TERM
-            return 1
-        fi
-    elif [[ $gate_result -eq 2 ]]; then
-        _em_draft_cleanup "$draft_file"
-        trap - INT TERM
-        return 0
-    else
-        _em_draft_cleanup "$draft_file"
-        trap - INT TERM
+    if [[ -z "$fwd_note" && -n "$prompt_text" ]]; then
+        _flow_log_error "Could not generate the forwarding note"
         return 1
     fi
 
-    trap - INT TERM
+    _em_draft_from_message forward "$msg_id" "$folder" "$fwd_note" "$force_flag" false "${extra[@]}"
 }
 
 _em_reply() {
@@ -1058,6 +1053,14 @@ _em_reply() {
         return 1
     fi
 
+    local -a extra=()
+    if [[ "$reply_all" == true ]]; then
+        _em_hml_can_reply_all || return $?
+        extra=(--all)
+    fi
+    local folder="${FLOW_EMAIL_FOLDER:-INBOX}" cache_id rc
+    cache_id=$(_em_cache_msg_id "$msg_id" "$folder")
+
     # --- Path selection: smart TTY detection ---
     # --prompt flag → always batch (prompt-driven = non-interactive)
     # --batch flag → always batch (explicit)
@@ -1068,7 +1071,7 @@ _em_reply() {
         use_interactive=true
     fi
 
-    # --- Path 1: Interactive reply (opens $EDITOR via himalaya) ---
+    # --- Path 1: Interactive reply (opens $EDITOR) ---
     if [[ "$use_interactive" == "true" ]]; then
         local body=""
 
@@ -1076,11 +1079,11 @@ _em_reply() {
         if [[ "$skip_ai" != true && "$FLOW_EMAIL_AI" != "none" && "$FLOW_EMAIL_AI" != "off" ]]; then
             _flow_log_info "Generating AI draft..."
             local original
-            original=$(_em_hml_read "$msg_id" plain)
+            original=$(_em_hml_read "$msg_id" plain "$folder")
             if [[ -n "$original" ]]; then
                 body=$(_em_ai_query "draft" \
                     "$(_em_ai_draft_prompt)" \
-                    "$original" "$backend_override" "$msg_id" 2>/dev/null)
+                    "$original" "$backend_override" "$cache_id" 2>/dev/null)
                 if [[ -n "$body" ]]; then
                     _flow_log_success "AI draft ready — edit in \$EDITOR"
                 else
@@ -1089,9 +1092,9 @@ _em_reply() {
             fi
         fi
 
-        # Open $EDITOR with draft pre-populated via himalaya [BODY] arg
-        _em_hml_reply "$msg_id" "$body" "$reply_all"
-        return $?
+        _em_draft_from_message reply "$msg_id" "$folder" "$body" "$force_flag" true "${extra[@]}"; rc=$?
+        (( rc == 0 )) && _em_cache_invalidate "$cache_id"
+        return $rc
     fi
 
     # --- Path 2: Batch/non-interactive (preview + confirm + send) ---
@@ -1100,68 +1103,37 @@ _em_reply() {
     fi
     _flow_log_info "Fetching email #${msg_id}..."
     local content
-    content=$(_em_hml_read "$msg_id" plain)
+    content=$(_em_hml_read "$msg_id" plain "$folder")
     if [[ -z "$content" ]]; then
         _flow_log_error "Could not read email #${msg_id}"
         return 1
     fi
 
-    # Build prompt — use user instructions if provided
-    local draft_prompt
+    # Build prompt — use user instructions if provided. Instructions also skip
+    # the cache, which would return a draft written without them.
+    local draft_prompt draft_key="$cache_id"
     if [[ -n "$prompt_text" ]]; then
         draft_prompt=$(_em_ai_prompt_with_instructions "$prompt_text")
+        draft_key=""
     else
         draft_prompt=$(_em_ai_draft_prompt)
     fi
 
     local draft
-    draft=$(_em_ai_query "draft" "$draft_prompt" "$content" "$backend_override" "$msg_id")
+    draft=$(_em_ai_query "draft" "$draft_prompt" "$content" "$backend_override" "$draft_key")
     if [[ -z "$draft" ]]; then
         _flow_log_error "Could not generate draft"
         return 1
     fi
 
-    # Get MML template (headers pre-filled, no $EDITOR)
-    local mml
-    mml=$(_em_hml_template_reply "$msg_id" "$reply_all")
-
-    # Inject AI draft body into MML template
-    local mml_with_body
-    mml_with_body=$(_em_mml_inject_body "$mml" "$draft")
-
-    # Write to temp file for safety gate
-    local draft_file
-    draft_file=$(mktemp "${TMPDIR:-/tmp}/em-reply-draft-XXXXXX.eml")
-    chmod 0600 "$draft_file"
-    echo "$mml_with_body" > "$draft_file"
-
-    # Trap: clean up temp file on interrupt
-    trap "_em_draft_cleanup ${(q)draft_file}" INT TERM
-
-    # Two-phase safety gate
-    local gate_result
-    _em_safety_gate "$draft_file" "Reply" "$force_flag"
-    gate_result=$?
-
-    if [[ $gate_result -eq 0 ]]; then
-        # TOCTOU fix: read draft content before sending
-        local send_content
-        send_content=$(<"$draft_file")
-        echo "$send_content" | _em_hml_template_send
-        _em_cache_invalidate "$msg_id"
-        _flow_log_success "Reply sent"
-        _em_draft_cleanup "$draft_file"
-    elif [[ $gate_result -eq 2 ]]; then
-        _em_cache_set "drafts" "$msg_id" "$draft"
-        _flow_log_info "Draft saved. Review with: ${_C_CYAN}em respond --review${_C_NC}"
-        _em_draft_cleanup "$draft_file"
-    else
-        _em_draft_cleanup "$draft_file"
-        trap - INT TERM
-        return 1
+    _em_draft_from_message reply "$msg_id" "$folder" "$draft" "$force_flag" false "${extra[@]}"; rc=$?
+    if (( rc == 0 )); then
+        _em_cache_invalidate "$cache_id"
+    elif (( rc == 2 )); then
+        _em_cache_set "drafts" "$cache_id" "$draft"
+        _flow_log_info "Review it later with: ${_C_CYAN}em respond --review${_C_NC}"
     fi
-
-    trap - INT TERM
+    return $rc
 }
 
 # ═══════════════════════════════════════════════════════════════════
@@ -1547,7 +1519,7 @@ _em_classify() {
     fi
 
     local category
-    category=$(_em_ai_query "classify" "$(_em_ai_classify_prompt)" "$content" "" "$msg_id")
+    category=$(_em_ai_query "classify" "$(_em_ai_classify_prompt)" "$content" "" "$(_em_cache_msg_id "$msg_id")")
     if [[ -n "$category" ]]; then
         local icon
         icon=$(_em_category_icon "$category")
@@ -1575,7 +1547,7 @@ _em_summarize() {
     fi
 
     local summary
-    summary=$(_em_ai_query "summarize" "$(_em_ai_summarize_prompt)" "$content" "" "$msg_id")
+    summary=$(_em_ai_query "summarize" "$(_em_ai_summarize_prompt)" "$content" "" "$(_em_cache_msg_id "$msg_id")")
     if [[ -n "$summary" ]]; then
         echo -e "  ${_C_DIM}Summary:${_C_NC} $summary"
     else
@@ -1607,7 +1579,7 @@ _em_catch() {
     local summary=""
     if [[ "${FLOW_EMAIL_AI:-claude}" != "none" ]]; then
         summary=$(_em_ai_query "summarize" "$(_em_ai_summarize_prompt)" \
-            "$content" "" "$msg_id" 2>/dev/null)
+            "$content" "" "$(_em_cache_msg_id "$msg_id")" 2>/dev/null)
     fi
 
     # Fallback to subject line if AI unavailable or failed
@@ -2151,7 +2123,7 @@ _em_todo() {
         local items=""
         if [[ "${FLOW_EMAIL_AI:-claude}" != "none" ]]; then
             items=$(_em_ai_query "todo" "$(_em_ai_todo_prompt)" \
-                "$content" "" "$msg_id" 2>/dev/null)
+                "$content" "" "$(_em_cache_msg_id "$msg_id")" 2>/dev/null)
         fi
 
         # Fallback to subject line
@@ -2224,7 +2196,7 @@ _em_event() {
         local result=""
         if [[ "${FLOW_EMAIL_AI:-claude}" != "none" ]]; then
             result=$(_em_ai_query "schedule" "$(_em_ai_schedule_prompt)" \
-                "$content" "" "$msg_id" 2>/dev/null)
+                "$content" "" "$(_em_cache_msg_id "$msg_id")" 2>/dev/null)
         fi
 
         if [[ -z "$result" ]]; then
@@ -2423,7 +2395,7 @@ _em_respond() {
             from="${msg_froms[$idx]}"
             subj="${msg_subjects[$idx]}"
 
-            cached_draft=$(_em_cache_get "drafts" "$mid" 2>/dev/null)
+            cached_draft=$(_em_cache_get "drafts" "$(_em_cache_msg_id "$mid" "$folder")" 2>/dev/null)
             if [[ $? -eq 0 && -n "$cached_draft" ]]; then
                 (( found++ ))
                 echo -e "  ${_C_GREEN}✓${_C_NC} #${mid}  ${from}  ${_C_DIM}${subj:0:35}${_C_NC}"
@@ -2461,13 +2433,13 @@ _em_respond() {
                 continue
             fi
 
-            content=$(_em_hml_read "$mid" plain)
+            content=$(_em_hml_read "$mid" plain "$folder")
             if [[ -z "$content" ]]; then
                 echo -e "${_C_DIM}(empty)${_C_NC}"
                 continue
             fi
 
-            category=$(_em_ai_query "classify" "$(_em_ai_classify_prompt)" "$content" "" "$mid" 2>/dev/null)
+            category=$(_em_ai_query "classify" "$(_em_ai_classify_prompt)" "$content" "" "$(_em_cache_msg_id "$mid" "$folder")" 2>/dev/null)
             # Normalize AI response: first line, trimmed, lowercase
             category="${category%%$'\n'*}"
             category="${category## }"
@@ -2523,7 +2495,7 @@ _em_respond() {
     fi
 
     local sent=0 skipped_drafts=0
-    local cat draft rc cont
+    local cat draft cont
     for (( idx=1; idx <= actionable_count; idx++ )); do
         mid="${actionable_ids[$idx]}"
         cat="${actionable_cats[$idx]}"
@@ -2540,18 +2512,18 @@ _em_respond() {
         fi
 
         # Show original email snippet
-        content=$(_em_hml_read "$mid" plain)
+        content=$(_em_hml_read "$mid" plain "$folder")
         echo -e "${_C_DIM}$(print -r -- "$content" | head -5)${_C_NC}"
         echo -e "${_C_DIM}$(printf '%.0s─' {1..60})${_C_NC}"
 
         if [[ "$review_mode" == "true" ]]; then
             # Review mode: use cached draft (already verified to exist)
-            draft=$(_em_cache_get "drafts" "$mid" 2>/dev/null)
+            draft=$(_em_cache_get "drafts" "$(_em_cache_msg_id "$mid" "$folder")" 2>/dev/null)
             _flow_log_success "Cached draft loaded — opening in \$EDITOR"
         else
             # Normal mode: generate AI draft
             _flow_log_info "Generating AI draft..."
-            draft=$(_em_ai_query "draft" "$(_em_ai_draft_prompt)" "$content" "" "$mid" 2>/dev/null)
+            draft=$(_em_ai_query "draft" "$(_em_ai_draft_prompt)" "$content" "" "$(_em_cache_msg_id "$mid" "$folder")" 2>/dev/null)
 
             if [[ -z "$draft" ]]; then
                 _flow_log_warning "AI draft unavailable — opening blank reply"
@@ -2561,15 +2533,16 @@ _em_respond() {
         fi
 
         # Open reply in $EDITOR (same as em reply)
-        _em_hml_reply "$mid" "$draft"
+        _em_draft_from_message reply "$mid" "$folder" "$draft" "" true
         rc=$?
 
         case $rc in
-            0) (( sent++ )) ;;
-            2) _flow_log_info "Draft discarded"
-               (( skipped_drafts++ )) ;;
+            0) _em_cache_invalidate "$(_em_cache_msg_id "$mid" "$folder")"
+               (( ++sent )) ;;
+            2) (( ++skipped_drafts )) ;;
+            130) return 130 ;;
             *) _flow_log_warning "Reply failed (rc=$rc)"
-               (( skipped_drafts++ )) ;;
+               (( ++skipped_drafts )) ;;
         esac
 
         # Continue prompt (unless last one)

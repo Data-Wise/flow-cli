@@ -741,6 +741,192 @@ doctor_names_the_account() {
 run_check "em doctor and flow doctor want himalaya 2.0.0" doctor_threshold
 run_check "flow doctor names the default account" doctor_names_the_account
 
+# --- send, reply, forward ---
+DRAFT_V2='{"from":"Dee <dee@example.invalid>","to":["\"Lee, Ann\" <ann@example.invalid>"],"cc":[],"bcc":[],"subject":"Re: Budget","body":"Hi\r\n\r\n> old"}'
+DRAFT_V3='{"from":{"name":"Dee","email":"dee@example.invalid"},"to":[{"name":"Lee, Ann","email":"ann@example.invalid"}],"cc":[{"name":null,"email":"bo@example.invalid"}],"bcc":[],"subject":"Re: Budget","body":"Hi\n\n> old\n","attachments":[{"filename":"a b.pdf","mime":"application/pdf","size":9}]}'
+# An editor that runs the sed script in $EDIT_SED, or exits with $EDIT_RC
+cat > "$TMP/editor" <<'SH'
+#!/bin/sh
+for f; do :; done
+cp "$f" "$HML_STUB_DIR/edited"
+[ -n "${EDIT_RC:-}" ] && exit "$EDIT_RC"
+sed "${EDIT_SED:-}" "$f" > "$f.new" && cat "$f.new" > "$f" && rm "$f.new"
+SH
+chmod +x "$TMP/editor"
+# Checks run without a terminal, so the paths that open $EDITOR are called one
+# level down. FLOW_DATA_DIR and TMPDIR start empty for each check.
+use_mail() {
+    local v="${1:-3.0.0}"
+    use $v
+    export EDITOR="$TMP/editor" TMPDIR="$HML_STUB_DIR/tmp"
+    unset EDIT_SED EDIT_RC
+    FLOW_DATA_DIR="$HML_STUB_DIR/data" FLOW_EMAIL_AI=claude FLOW_EMAIL_FOLDER=INBOX
+    mkdir -p "$TMPDIR" "$FLOW_DATA_DIR"
+    if [[ $v == 2* ]]; then canned message-read "$MSG_V2"; canned message-reply "$DRAFT_V2"; canned message-forward "$DRAFT_V2"
+    else canned message-read "$MSG_V3"; canned message-reply "$DRAFT_V3"; canned message-forward "$DRAFT_V3"; fi
+    _em_ai_execute() { print -r -- 'AI \text'; }
+    _em_cache_dir() { print -r -- "$FLOW_DATA_DIR/cache"; }
+}
+# himalaya calls that send, without the name of the temporary body file
+sends() { calls | grep -- ' --send ' | sed -E 's# --body-file [^ ]+# --body-file FILE#' }
+want_sends() { local got="$(sends)"; [[ "$got" == "$1" ]] || { echo "expected sends: ${1:-(none)}"; echo "got: ${got:-(none)}"; return 1 } }
+want_body() { [[ "$(cat "$HML_STUB_DIR/body"; echo .)" == "$1." ]] || { echo "expected body: ${(qqqq)1}"; echo "got: ${(qqqq)$(cat "$HML_STUB_DIR/body"; echo .)}"; return 1 } }
+leftovers() { print -rl -- "$TMPDIR"/*(N) }
+
+reply_sends_what_was_approved() {
+    local v out rc cc
+    for v in 2.2.1 3.0.0; do
+        use_mail $v; : > "$HML_STUB_LOG"; cc=""; [[ $v == 3* ]] && cc=" --cc=bo@example.invalid"
+        out=$(_em_draft_from_message reply 42 INBOX 'note' "" true <<< y 2>&1); rc=$?
+        want_rc 0 $rc && want_text "Reply sent" "$out" &&
+        want_sends "message reply --send --json --to=\"Lee, Ann\" <ann@example.invalid>$cc --subject=Re: Budget --body-file FILE --posting-style none -m INBOX -- 42" &&
+        want_body $'Hi\n\n> old' || { echo "v$v: $out"; return 1 }
+        [[ -z "$(leftovers)" ]] || { echo "left behind: $(leftovers)"; return 1 }
+        [[ "$(<"$HML_STUB_DIR/edited")" != *vim* ]] || { echo "modeline in the draft"; return 1 }
+    done
+}
+reply_drafts_with_a_quote_line() {
+    use_mail; em reply 42 --force &>/dev/null
+    want_text "--quote-headline=On 2026-12-01 10:05:00Z, Ann Lee <ann@example.invalid> wrote: -- 42" "$(calls)"
+}
+editor_changes_are_final() {
+    use_mail
+    export EDIT_SED='/^Cc:/d; s/^To:.*/to: new@example.invalid,/; s/^Hi$/-é \\nu \\\\ "q"/'
+    local out; out=$(_em_draft_from_message reply 42 INBOX "" "" true --all <<< y 2>&1) || { echo "$out"; return 1 }
+    want_text "message reply --json -m INBOX" "$(calls)" && want_text " --all -- 42" "$(calls | grep -v -- --send)" &&
+    want_sends "message reply --send --json --to=new@example.invalid, --subject=Re: Budget --body-file FILE --posting-style none -m INBOX -- 42" &&
+    want_body $'-é \\nu \\\\ "q"\n\n> old'
+}
+missing_recipient_is_not_sent() {
+    use_mail; export EDIT_SED='s/^To:.*/To: , /'
+    local out rc
+    out=$(_em_draft_from_message reply 42 INBOX "" "" true <<< $'y\nn' 2>&1); rc=$?
+    want_rc 2 $rc && want_text "No recipient" "$out" && want_sends "" || return 1
+    out=$(_em_draft_from_message reply 42 INBOX "" --force true 2>&1); rc=$?
+    want_rc 1 $rc && want_text "No recipient" "$out" && want_text "Draft kept: $TMPDIR/em-draft-" "$out" && want_sends ""
+}
+failed_send_keeps_the_draft() {
+    use_mail
+    local out rc file
+    file=$(_em_compose_draft a@example.invalid Subj 'my text')
+    canned message-compose "$HML_ERROR" 1
+    out=$(_em_draft_finish compose "$file" --force false 2>&1); rc=$?
+    want_rc 1 $rc && want_text "Draft kept: $file" "$out" && want_text "$(jq -r .error <<< "$HML_ERROR")" "$out" || return 1
+    [[ "$out" != *"Email sent"* && "$(<"$file")" == *"my text"* ]]
+}
+failed_editor_sends_nothing() {
+    use_mail; export EDIT_RC=3
+    local out rc
+    out=$(_em_draft_from_message reply 42 INBOX "" --force true 2>&1); rc=$?
+    want_rc 1 $rc && want_text "Draft kept" "$out" && want_sends "" || return 1
+    # Same for [e] at the prompt: no second chance to answer y
+    out=$(em reply 42 <<< $'e\ny' 2>&1); rc=$?
+    want_rc 1 $rc && want_text "Draft kept" "$out" && want_sends ""
+}
+cancel_saves_the_draft() {
+    use_mail
+    local out rc saved
+    for out in 1 2; do
+        em reply 42 <<< n &>/dev/null; rc=$?
+        want_rc 2 $rc || return 1
+    done
+    saved=("$FLOW_DATA_DIR"/email-drafts/*(N))
+    (( ${#saved} == 2 )) || { echo "saved: $saved"; return 1 }
+    [[ "$(zstat +mode -o "$saved[1]" 2>/dev/null || stat -c %a "$saved[1]" 2>/dev/null || stat -f %Lp "$saved[1]")" == *600 ]] || { ls -l $saved; return 1 }
+    [[ -z "$(leftovers)" ]] && want_sends ""
+}
+reply_all_needs_v3() {
+    use_mail 2.2.1
+    local out rc; out=$(em reply --all 42 2>&1); rc=$?
+    want_rc 69 $rc && want_text "reply-all is not available on himalaya v2" "$out" && want_calls ""
+}
+save_copy_failure_counts_as_sent() {
+    use_mail
+    local reply out rc
+    for reply in '{"code":null,"error":"Message sent, but saving a copy to Sent failed","sources":["no such folder"]}' '{"sent":true,"queued":false,"errors":[{"error":"no such folder"}]}'; do
+        canned message-compose "$reply" 3
+        out=$(em send --force a@example.invalid Subj 2>&1); rc=$?
+        want_rc 0 $rc && want_text "its copy was not saved" "$out" && want_text "no such folder" "$out" || return 1
+    done
+}
+send_reports_a_refused_message() {
+    use_mail; canned message-compose "$HML_ERROR" 1
+    local out rc; out=$(em send --force a@example.invalid Subj 2>&1); rc=$?
+    want_rc 1 $rc && want_text "Not sent" "$out"
+}
+forward_mentions_attachments() {
+    local out
+    use_mail 3.0.0; out=$(em forward 42 z@example.invalid --force 2>&1); want_text "Attached from the original: a b.pdf" "$out" || return 1
+    want_text "message forward --json -m INBOX" "$(calls)" && want_text "--to=z@example.invalid -- 42" "$(calls | grep -v -- --send)" || return 1
+    use_mail 2.2.1; canned message-read "${MSG_V2/\"attachments\":\[\]/\"attachments\":[2]}"
+    out=$(em forward 42 z@example.invalid --force 2>&1); want_text "NOT forwarded: 1 attachment" "$out"
+}
+prompt_ignores_the_cached_draft() {
+    use_mail
+    _em_cache_set draft 42 "cached reply"
+    em reply 42 --prompt 'say no' --force &>/dev/null
+    want_text 'AI \text' "$(<"$HML_STUB_DIR/draft-body")" || return 1
+    _em_cache_set draft 42 "cached reply"
+    em forward 42 z@example.invalid --force &>/dev/null
+    want_text 'AI \text' "$(<"$HML_STUB_DIR/draft-body")"
+}
+respond_uses_its_folder() {
+    use_mail; canned envelope-list "$ENV_V3"
+    FLOW_EMAIL_FOLDER=INBOX
+    _em_cache_set drafts Work/42 "work draft"; _em_cache_set drafts 41 "inbox draft"
+    local out; out=$(em respond --review -f Work <<< $'y\ny' 2>&1)
+    want_text "1 replied" "$out" && want_text "1 cached drafts" "$out" &&
+    want_text "-m Work -- 42" "$(sends)" && want_text "work draft" "$(<"$HML_STUB_DIR/draft-body")" || return 1
+    [[ "$(calls)" != *"-m INBOX"* ]] || { calls; return 1 }
+    _em_cache_get drafts Work/42 &>/dev/null && { echo "draft still cached after the reply went out"; return 1 }
+    out=$(_em_cache_set drafts Work/42 "work draft"; em respond --review -f Work <<< $'y\nn' 2>&1)
+    want_text "0 replied" "$out" && want_text "1 skipped" "$out"
+}
+draft_parser() {
+    local -A _em_draft; local _em_draft_error
+    _em_draft_parse $'TO: a@x\n b@x\nCc: c@x\ncc : d@x\nSubject: a: b\n \nTo: body\n\n' || { echo "$_em_draft_error"; return 1 }
+    [[ "$_em_draft[to]|$_em_draft[cc]|$_em_draft[subject]|$_em_draft[body]" == $'a@x b@x|c@x, d@x|a: b|To: body\n\n' ]] || { typeset -p _em_draft; return 1 }
+    local bad
+    for bad in $'To: a@x\nHello there\n' $'To: a@x\nReply-To: b@x\n\nx' $'To: a@x\nSubject: a\nSubject: b\n\nx' $'Subject: x\n\ny' $'To: a@x\nhttp://x\n\ny'; do
+        _em_draft_parse "$bad" && { echo "accepted: $bad"; return 1 }
+        [[ -n "$_em_draft_error" ]] || { echo "no reason for: $bad"; return 1 }
+    done
+    return 0
+}
+preview_drops_escape_codes() {
+    use_mail; canned message-reply "${DRAFT_V3/> old/> \\u001b]0;x\\u0007old é}"
+    local out; out=$(em reply 42 <<< n 2>&1)
+    want_text "> ]0;xold é" "$out"
+}
+missing_message_makes_no_draft() {
+    use_mail; canned message-read "$HML_ERROR" 1
+    local out rc; out=$(_em_draft_from_message reply 42 INBOX "" --force false 2>&1); rc=$?
+    want_rc 1 $rc && want_text "Could not draft a reply" "$out" && want_sends "" && [[ -z "$(leftovers)" ]]
+}
+editor_command_may_have_flags() {
+    use_mail; mkdir -p "$TMP/my dir"; cp "$TMP/editor" "$TMP/my dir/vim"
+    print -r -- hi > "$TMPDIR/f"
+    EDITOR="$TMP/editor --wait" _em_open_in_editor "$TMPDIR/f" && EDITOR="$TMP/my dir/vim" _em_open_in_editor "$TMPDIR/f" &&
+    [[ "$(<"$TMPDIR/f")" == hi ]]
+}
+run_check "a reply sends the approved text and recipients"        reply_sends_what_was_approved
+run_check "a reply quotes with who wrote it and when"             reply_drafts_with_a_quote_line
+run_check "a Cc removed in the editor stays removed"              editor_changes_are_final
+run_check "a draft without a recipient is not sent"               missing_recipient_is_not_sent
+run_check "a failed send keeps the draft"                         failed_send_keeps_the_draft
+run_check "a failed editor sends nothing"                         failed_editor_sends_nothing
+run_check "cancel exits 2 and saves a private copy each time"     cancel_saves_the_draft
+run_check "reply-all exits 69 on v2 before anything runs"         reply_all_needs_v3
+run_check "a failed Sent copy still counts as sent"               save_copy_failure_counts_as_sent
+run_check "a refused message is reported as not sent"             send_reports_a_refused_message
+run_check "forward says what happens to attachments"              forward_mentions_attachments
+run_check "--prompt and forward do not reuse a cached reply"      prompt_ignores_the_cached_draft
+run_check "em respond -f reads, caches and replies in its folder" respond_uses_its_folder
+run_check "drafts are parsed or refused with a reason"            draft_parser
+run_check "the preview drops terminal escape codes"               preview_drops_escape_codes
+run_check "a message that cannot be read makes no draft"          missing_message_makes_no_draft
+run_check "EDITOR may hold flags or a path with spaces"           editor_command_may_have_flags
+
 # --- inventory: nothing em sent above is unknown to the real binary ---
 no_rejected_calls() {
     local bad; bad=$(grep '^REJECT' "$ALL_CALLS")

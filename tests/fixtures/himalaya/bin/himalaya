@@ -9,6 +9,8 @@
 #   HML_STUB_VERSION_TEXT  replaces the --version text (old or broken installs)
 #   HML_STUB_LOG           file; one line per call: ok|REJECT <TAB> arg <TAB> arg ...
 #   HML_STUB_DIR           canned replies: <command-with-dashes>.out / .err / .rc
+#                          and copies of the --body-file text: body for a call
+#                          with --send, draft-body for one without
 set -u
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -107,6 +109,13 @@ esac
 
 log ok "$@"
 if [ -n "${HML_STUB_DIR:-}" ]; then
+    copy=draft-body; file=
+    for a in "$@"; do
+        [ "$a" = --send ] && copy=body
+        [ "$file" = next ] && file=$a
+        [ "$a" = --body-file ] && file=next
+    done
+    [ -n "$file" ] && cat "$file" > "$HML_STUB_DIR/$copy"
     [ -f "$HML_STUB_DIR/$name.err" ] && cat "$HML_STUB_DIR/$name.err" >&2
     [ -f "$HML_STUB_DIR/$name.out" ] && cat "$HML_STUB_DIR/$name.out"
     [ -f "$HML_STUB_DIR/$name.rc" ] && exit "$(cat "$HML_STUB_DIR/$name.rc")"

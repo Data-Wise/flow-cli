@@ -58,6 +58,13 @@ _em_cache_key() {
     echo "$msg_id" | md5 -q 2>/dev/null || echo "$msg_id" | md5sum 2>/dev/null | cut -d' ' -f1
 }
 
+_em_cache_msg_id() {
+    # IDs repeat across folders, so outside INBOX the folder is part of the name
+    # Args: message_id, folder (default: the folder em reads)
+    local folder="${2:-${FLOW_EMAIL_FOLDER:-INBOX}}"
+    [[ "$folder" == INBOX ]] && print -r -- "$1" || print -r -- "$folder/$1"
+}
+
 _em_cache_mtime() {
     # Portable file mtime in epoch seconds. GNU `stat -c %Y` (Linux) is tried
     # FIRST, BSD `stat -f %m` (macOS) second — order matters: on Linux
@@ -109,7 +116,7 @@ _em_cache_set() {
     local key=$(_em_cache_key "$cache_id")
 
     [[ ! -d "$cache_base" ]] && mkdir -p "$cache_base"
-    echo "$content" > "$cache_base/$key.txt"
+    print -r -- "$content" > "$cache_base/$key.txt"
 
     # Enforce size cap after write (background, non-blocking)
     _em_cache_enforce_cap &>/dev/null &
@@ -368,7 +375,7 @@ _em_cache_warm() {
         # Background: classify + summarize
         {
             local content
-            content=$(_em_hml_read "$msg_id" plain 2>/dev/null)
+            content=$(_em_hml_read "$msg_id" plain INBOX 2>/dev/null)
             [[ -z "$content" ]] && continue
             _em_ai_query "classify" "$(_em_ai_classify_prompt)" "$content" "" "$msg_id" &>/dev/null
             _em_ai_query "summarize" "$(_em_ai_summarize_prompt)" "$content" "" "$msg_id" &>/dev/null

@@ -666,10 +666,10 @@ WARNING: This email was sent to a mailing list
   Replying may go to ALL list members. Review carefully.
 ```
 
-### Discard Detection
+### Canceled Drafts
 
-When reviewing drafts (`em respond --review`), himalaya's "Discard" action is properly detected.
-Discarded drafts are counted as skipped, not as sent replies.
+Answering `N` at the `[y/N/e]` prompt saves the draft in `$FLOW_DATA_DIR/email-drafts/`.
+`em respond` counts it as skipped, not as a sent reply.
 
 ---
 

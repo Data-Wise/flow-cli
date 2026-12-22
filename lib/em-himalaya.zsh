@@ -321,7 +321,7 @@ typeset -g _EM_HML_JQ_MESSAGE='
         | if (.name // "") == "" then $a else "\(.name) <\($a)>" end) | join(", ");
     def two: tostring | if length < 2 then "0" + . else . end;
     def field(n): first(.parts[0].headers[]? | select(.name == n) | .value) // {};
-    def headers:
+    def head:
         if has("text_body") then {
             from: (field("from") | .Address?.List? // [] | people),
             to: (field("to") | .Address?.List? // [] | people),
@@ -333,8 +333,10 @@ typeset -g _EM_HML_JQ_MESSAGE='
             to: (.headers.to // [] | people),
             subject: (.headers.subject // .subject // ""),
             date: (.headers.date // .date // "" | sub("T"; " "))
-        } end
-        | "From: \(.from)\nTo: \(.to)\nSubject: \(.subject)\nDate: \(.date)\n";
+        } end;
+    def headers: head | "From: \(.from)\nTo: \(.to)\nSubject: \(.subject)\nDate: \(.date)\n";
+    def reply: head | if .date == "" then "\(.from) wrote:" else "On \(.date), \(.from) wrote:" end;
+    def forward: "---------- Forwarded message ----------\n" + headers;
     def strip: gsub("<(?<t>script|style|head)\\b.*?</\\k<t>>"; ""; "gix")
         | gsub("<br[^>]*>|</(p|div|tr|li|h[1-6])>"; "\n"; "i") | gsub("<[^>]*>"; "")
         | gsub("&nbsp;"; " ") | gsub("&lt;"; "<") | gsub("&gt;"; ">") | gsub("&quot;"; "\"")
@@ -403,147 +405,110 @@ _em_hml_read() {
 }
 
 # ═══════════════════════════════════════════════════════════════════
-# COMPOSE & REPLY — INTERACTIVE (opens $EDITOR)
+# COMPOSE, REPLY & FORWARD
 # ═══════════════════════════════════════════════════════════════════
+#
+# himalaya builds the draft (recipients, subject, quoted text) without sending
+# it. The user edits and approves a plain-text copy. The parsed copy then goes
+# back to `message compose|reply|forward --send` as flags, so himalaya writes
+# the threading headers, the encoding, the signature and the attachments.
 
-_em_hml_send() {
-    # Compose new message interactively (opens $EDITOR)
-    # Args: body_lines... (optional, pre-fills body via [BODY] positional arg)
-    # If body provided, $EDITOR opens with body pre-populated
-    # If no args, $EDITOR opens with blank body
-    if [[ $# -gt 0 ]]; then
-        himalaya message write "$@"
-    else
-        himalaya message write
-    fi
+# A draft reply from himalaya, as "To:", "Cc:", "Subject:", a blank line and the
+# body. v2 gives addresses as text, v3 as {name, email}.
+typeset -g _EM_HML_JQ_DRAFT='
+    def addr:
+        if type == "string" then .
+        elif (.name // "") == "" then (.email // "")
+        elif (.name | test("[\"(),.:;<>@\\[\\]\\\\]"))
+            then "\"\(.name | gsub("(?<c>[\"\\\\])"; "\\\(.c)"))\" <\(.email)>"
+        else "\(.name) <\(.email)>" end;
+    def list: map(addr) | join(", ");
+    def line: gsub("[\r\n]+"; " ");
+    "To: \(.to // [] | list | line)",
+    (if (.cc // []) == [] then empty else "Cc: \(.cc | list | line)" end),
+    "Subject: \(.subject // "" | line)",
+    "",
+    (.body // "" | gsub("\r"; ""))
+'
+
+# What the user should know about the draft that _em_hml_draft just wrote
+typeset -g _EM_HML_DRAFT_NOTE=""
+
+_em_hml_can_reply_all() {
+    # Returns: 0 if `message reply --all` exists, 69 with a message if not
+    _em_hml_version_gte "3.0.0" && return 0
+    _flow_log_error "reply-all is not available on himalaya v2: upgrade to v3, or add the addresses to the draft yourself" >&2
+    return 69
 }
 
-_em_hml_reply() {
-    # Reply to message interactively (opens $EDITOR)
-    # Args: message_id, body (optional AI draft), reply_all (bool)
-    # Returns: 0 = sent, 1 = error, 2 = user discarded
-    #
-    # himalaya exits 0 for both "Send" and "Discard" — we use script(1)
-    # to capture terminal output and detect which action the user chose.
-    #
-    # Security (Finding 2): validate msg_id is numeric before use
-    # Security (Finding 5): body passed via temp file, not positional arg
-    # Security (Finding 14): tmplog via mktemp + chmod 0600 + trap cleanup
-    local msg_id="$1" body="$2" reply_all="${3:-false}"
+_em_hml_draft() {
+    # Write a reply or forward draft to stdout. Nothing is sent.
+    # Call directly, not in $(...), or $_EM_HML_DRAFT_NOTE is lost.
+    # Args: reply|forward, message_id, folder, text to put above the quoted
+    #       message, extra himalaya flags (--all, --to=...)
+    # Returns: 0, or himalaya's exit code
+    local kind="$1" msg_id="$2" folder="$3" text="$4"; shift 4
+    _EM_HML_DRAFT_NOTE=""
+    _em_validate_msg_id "$msg_id" || return 1
+    [[ " $* " == *" --all "* ]] && { _em_hml_can_reply_all || return $?; }
 
-    # Finding 2: validate message ID
-    if ! _em_validate_msg_id "$msg_id"; then
-        return 1
-    fi
+    local source json rc headline
+    source=$(_em_hml_json 'has("text_body") or has("text")' \
+        message read -m "$folder" --json -- "$msg_id"); rc=$?
+    [[ -z "$source" ]] && return $rc
+    headline=$(print -r -- "$source" | jq -r "$_EM_HML_JQ_MESSAGE $kind")
+    [[ "$kind" == forward ]] && headline+=$'\n\n'
 
-    local -a flags=()
-    [[ "$reply_all" == "true" ]] && flags+=(--all)
+    json=$(_em_hml_json 'has("body") and has("to")' message "$kind" --json -m "$folder" \
+        --body-file =(print -rn -- "$text") "--quote-headline=$headline" "$@" -- "$msg_id"); rc=$?
+    [[ -z "$json" ]] && return $rc
 
-    # Finding 14: use mktemp for log file, restrict permissions
-    # Uses ZSH always block for cleanup (trap RETURN is not supported in ZSH)
-    local tmplog
-    tmplog=$(mktemp "${TMPDIR:-/tmp}/em-reply-XXXXXX.log")
-    chmod 0600 "$tmplog"
-
-    {
-        if [[ -n "$body" ]]; then
-            # Finding 5: pass body via temp file instead of positional arg
-            # Prevents body content from being interpreted as himalaya flags
-            local tmpbody
-            tmpbody=$(mktemp "${TMPDIR:-/tmp}/em-body-XXXXXX")
-            chmod 0600 "$tmpbody"
-            printf '%s' "$body" > "$tmpbody"
-            # himalaya reads body from stdin when no positional body arg is given
-            script -q "$tmplog" sh -c "himalaya message reply ${(j: :)${(@q)flags}} '$msg_id' < '$tmpbody'"
-            rm -f "$tmpbody"
+    if [[ "$kind" == forward ]]; then
+        local names count
+        if _em_hml_version_gte "3.0.0"; then
+            names=$(print -r -- "$json" | jq -r '[.attachments[]?.filename // "(unnamed)"] | join(", ")')
+            [[ -n "$names" ]] && _EM_HML_DRAFT_NOTE="Attached from the original: $names"
         else
-            script -q "$tmplog" himalaya message reply "${flags[@]}" "$msg_id"
+            count=$(print -r -- "$source" | jq -r '.attachments // [] | length')
+            (( count > 0 )) && _EM_HML_DRAFT_NOTE="NOT forwarded: $count attachment(s). himalaya v2 leaves them out; v3 sends them"
         fi
-    } always {
-        local _reply_discard=false
-        if grep -aq "Discard" "$tmplog" 2>/dev/null; then
-            _reply_discard=true
-        fi
-        rm -f "$tmplog"
-        if [[ "$_reply_discard" == true ]]; then
-            return 2
-        fi
-    }
-}
-
-_em_hml_forward() {
-    # Forward message interactively (opens $EDITOR)
-    # Args: message_id, body (optional forwarding note)
-    # Returns: 0 = sent, 1 = error, 2 = user discarded
-    #
-    # Uses same script(1) + always-block pattern as _em_hml_reply
-    local msg_id="$1" body="$2"
-
-    if ! _em_validate_msg_id "$msg_id"; then
-        return 1
     fi
-
-    local tmplog
-    tmplog=$(mktemp "${TMPDIR:-/tmp}/em-forward-XXXXXX.log")
-    chmod 0600 "$tmplog"
-
-    {
-        if [[ -n "$body" ]]; then
-            local tmpbody
-            tmpbody=$(mktemp "${TMPDIR:-/tmp}/em-fwd-body-XXXXXX")
-            chmod 0600 "$tmpbody"
-            printf '%s' "$body" > "$tmpbody"
-            script -q "$tmplog" sh -c "himalaya message forward '$msg_id' < '$tmpbody'"
-            rm -f "$tmpbody"
-        else
-            script -q "$tmplog" himalaya message forward "$msg_id"
-        fi
-    } always {
-        local _fwd_discard=false
-        if grep -aq "Discard" "$tmplog" 2>/dev/null; then
-            _fwd_discard=true
-        fi
-        rm -f "$tmplog"
-        if [[ "$_fwd_discard" == true ]]; then
-            return 2
-        fi
-    }
+    print -r -- "$json" | jq -r "$_EM_HML_JQ_DRAFT"
 }
 
-# ═══════════════════════════════════════════════════════════════════
-# TEMPLATE SUBSYSTEM — NON-INTERACTIVE (for scripting/batch)
-# ═══════════════════════════════════════════════════════════════════
+_em_hml_submit() {
+    # Send the draft in $_em_draft (see _em_draft_parse)
+    # Args: compose|reply|forward, message_id, folder (the last two for a reply
+    #       or forward)
+    # Returns: 0 if the mail went out or was queued, 1 if not
+    local kind="$1" msg_id="$2" folder="$3"
+    local -a args=(message "$kind" --send --json) target=()
+    local field
+    for field in from to cc bcc; do
+        [[ -n "${_em_draft[$field]}" ]] && args+=("--$field=${_em_draft[$field]}")
+    done
+    args+=("--subject=${_em_draft[subject]}")
+    # The body already holds the quoted text the user approved
+    [[ "$kind" != compose ]] && target=(--posting-style none -m "$folder" -- "$msg_id")
 
-_em_hml_template_reply() {
-    # Get reply template as MML (no $EDITOR, for scripting/batch)
-    # Args: message_id, reply_all (bool)
-    # Returns: MML template on stdout (headers + empty body)
-    local msg_id="$1" reply_all="${2:-false}"
-    if [[ "$reply_all" == "true" ]]; then
-        himalaya template reply --all "$msg_id" 2>/dev/null
-    else
-        himalaya template reply "$msg_id" 2>/dev/null
+    local json rc problems
+    json=$(himalaya "${args[@]}" --body-file =(print -rn -- "${_em_draft[body]}") "${target[@]}"); rc=$?
+    problems=$(_em_hml_problems "$json")
+    if (( rc == 0 )); then
+        [[ "$(print -r -- "$json" | jq -r '.queued // false' 2>/dev/null)" == true ]] \
+            && _flow_log_info "himalaya queued the message; it has not left yet"
+        return 0
     fi
-}
-
-_em_hml_template_write() {
-    # Get compose template as MML (no $EDITOR, for scripting)
-    # Returns: MML template on stdout
-    himalaya template write 2>/dev/null
-}
-
-_em_hml_template_forward() {
-    # Get forward template as MML (no $EDITOR, for scripting/batch)
-    # Args: message_id
-    # Returns: MML template on stdout (headers + forwarded content)
-    local msg_id="$1"
-    himalaya template forward "$msg_id" 2>/dev/null
-}
-
-_em_hml_template_send() {
-    # Send MML template from stdin (no $EDITOR)
-    # Used for batch/non-interactive send after AI draft + user confirm
-    himalaya template send 2>/dev/null
+    # Both versions exit non-zero when the mail went out but the copy for the
+    # Sent folder failed. Calling that a failure would get the mail sent twice.
+    if [[ "$problems" == "Message sent"* ]] \
+        || print -r -- "$json" | jq -e '.sent == true' &>/dev/null; then
+        _flow_log_warning "The message was sent, but its copy was not saved:" >&2
+        print -r -- "$problems" >&2
+        return 0
+    fi
+    [[ -n "$json" ]] && print -r -- "${problems:-$json}" >&2
+    return 1
 }
 
 # ═══════════════════════════════════════════════════════════════════
@@ -791,35 +756,6 @@ _em_hml_idle() {
     # Args: folder (default: INBOX)
     local folder="${1:-INBOX}"
     himalaya message watch --folder "$folder" 2>/dev/null
-}
-
-# ═══════════════════════════════════════════════════════════════════
-# MML INJECTION HELPER
-# ═══════════════════════════════════════════════════════════════════
-
-_em_mml_inject_body() {
-    # Inject body text into an MML template
-    # MML format: headers then blank line then body
-    # Args: mml_template, body_text
-    local mml="$1" body="$2"
-
-    # Split on first blank line: headers before, existing body after
-    # Uses ZSH parameter expansion instead of awk (which breaks on multiline -v)
-    local headers="" existing_body="" found_break=false
-    while IFS= read -r line; do
-        if [[ "$found_break" == false ]]; then
-            if [[ -z "$line" ]]; then
-                found_break=true
-            else
-                headers+="$line"$'\n'
-            fi
-        else
-            existing_body+="$line"$'\n'
-        fi
-    done <<< "$mml"
-
-    # Reconstruct: headers + blank line + injected body + existing body
-    printf '%s\n%s\n%s\n' "$headers" "$body" "$existing_body"
 }
 
 # ═══════════════════════════════════════════════════════════════════

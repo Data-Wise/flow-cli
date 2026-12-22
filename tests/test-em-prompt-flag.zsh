@@ -41,34 +41,6 @@ cleanup() {
 trap cleanup EXIT
 
 # ══════════════════════════════════════════════════════════════════════════════
-# Section 1: RETURN Trap Bug Fix
-# ══════════════════════════════════════════════════════════════════════════════
-
-test_return_trap_fixed() {
-    test_case "RETURN trap removed from _em_hml_reply"
-    local fn_body
-    fn_body="$(whence -f _em_hml_reply 2>/dev/null)"
-    if [[ -z "$fn_body" ]]; then
-        test_skip "_em_hml_reply not loaded"
-        return
-    fi
-    assert_not_contains "$fn_body" "trap.*RETURN" "Should not contain trap RETURN"
-    test_case_end
-}
-
-test_always_block_present() {
-    test_case "always block present in _em_hml_reply"
-    local fn_body
-    fn_body="$(whence -f _em_hml_reply 2>/dev/null)"
-    if [[ -z "$fn_body" ]]; then
-        test_skip "_em_hml_reply not loaded"
-        return
-    fi
-    assert_contains "$fn_body" "always" "Should contain always block"
-    test_case_end
-}
-
-# ══════════════════════════════════════════════════════════════════════════════
 # Section 2: TTY Detection Logic
 # ══════════════════════════════════════════════════════════════════════════════
 
@@ -262,24 +234,6 @@ test_forward_tty_detection() {
     test_case_end
 }
 
-test_hml_forward_exists() {
-    test_case "_em_hml_forward adapter function exists"
-    if ! whence -f _em_hml_forward &>/dev/null; then
-        test_fail "Function _em_hml_forward not found"
-        return
-    fi
-    test_case_end
-}
-
-test_hml_template_forward_exists() {
-    test_case "_em_hml_template_forward function exists"
-    if ! whence -f _em_hml_template_forward &>/dev/null; then
-        test_fail "Function _em_hml_template_forward not found"
-        return
-    fi
-    test_case_end
-}
-
 # ══════════════════════════════════════════════════════════════════════════════
 # Section 7: Help Output
 # ══════════════════════════════════════════════════════════════════════════════
@@ -308,10 +262,6 @@ setup
 
 test_suite_start "Email --prompt and --backend Flags"
 
-# Section 1: Trap fix
-test_return_trap_fixed
-test_always_block_present
-
 # Section 2: TTY detection
 test_tty_detection_in_reply
 
@@ -335,8 +285,6 @@ test_forward_exists
 test_forward_prompt_flag
 test_forward_backend_flag
 test_forward_tty_detection
-test_hml_forward_exists
-test_hml_template_forward_exists
 
 # Section 7: Help
 test_help_includes_prompt

@@ -161,45 +161,18 @@ test_em_himalaya_read_exists() {
     fi
 }
 
-test_em_himalaya_send_exists() {
-    test_case "_em_hml_send exists"
-    if (( ${+functions[_em_hml_send]} )); then
+test_em_himalaya_draft_exists() {
+    test_case "_em_hml_draft exists"
+    if (( ${+functions[_em_hml_draft]} )); then
         test_pass
     else
         test_fail "function not defined"
     fi
 }
 
-test_em_himalaya_reply_exists() {
-    test_case "_em_hml_reply exists"
-    if (( ${+functions[_em_hml_reply]} )); then
-        test_pass
-    else
-        test_fail "function not defined"
-    fi
-}
-
-test_em_himalaya_template_reply_exists() {
-    test_case "_em_hml_template_reply exists"
-    if (( ${+functions[_em_hml_template_reply]} )); then
-        test_pass
-    else
-        test_fail "function not defined"
-    fi
-}
-
-test_em_himalaya_template_write_exists() {
-    test_case "_em_hml_template_write exists"
-    if (( ${+functions[_em_hml_template_write]} )); then
-        test_pass
-    else
-        test_fail "function not defined"
-    fi
-}
-
-test_em_himalaya_template_send_exists() {
-    test_case "_em_hml_template_send exists"
-    if (( ${+functions[_em_hml_template_send]} )); then
+test_em_himalaya_submit_exists() {
+    test_case "_em_hml_submit exists"
+    if (( ${+functions[_em_hml_submit]} )); then
         test_pass
     else
         test_fail "function not defined"
@@ -254,15 +227,6 @@ test_em_himalaya_flags_exists() {
 test_em_himalaya_idle_exists() {
     test_case "_em_hml_idle exists"
     if (( ${+functions[_em_hml_idle]} )); then
-        test_pass
-    else
-        test_fail "function not defined"
-    fi
-}
-
-test_em_mml_inject_body_exists() {
-    test_case "_em_mml_inject_body exists"
-    if (( ${+functions[_em_mml_inject_body]} )); then
         test_pass
     else
         test_fail "function not defined"
@@ -1308,18 +1272,14 @@ main() {
     test_em_himalaya_check_exists
     test_em_himalaya_list_exists
     test_em_himalaya_read_exists
-    test_em_himalaya_send_exists
-    test_em_himalaya_reply_exists
-    test_em_himalaya_template_reply_exists
-    test_em_himalaya_template_write_exists
-    test_em_himalaya_template_send_exists
+    test_em_himalaya_draft_exists
+    test_em_himalaya_submit_exists
     test_em_himalaya_search_exists
     test_em_himalaya_folders_exists
     test_em_himalaya_unread_count_exists
     test_em_himalaya_attachments_exists
     test_em_himalaya_flags_exists
     test_em_himalaya_idle_exists
-    test_em_mml_inject_body_exists
     echo ""
 
     echo "${CYAN}Section 4: AI Layer Functions${RESET}"

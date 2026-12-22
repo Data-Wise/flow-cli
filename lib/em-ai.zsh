@@ -68,7 +68,7 @@ _em_ai_query() {
         local cached
         cached=$(_em_cache_get "$operation" "$cache_key" 2>/dev/null)
         if [[ -n "$cached" ]]; then
-            echo "$cached"
+            print -r -- "$cached"
             return 0
         fi
     fi
@@ -113,7 +113,7 @@ _em_ai_query() {
             "0" 2>/dev/null
     fi
 
-    [[ $exit_code -eq 0 ]] && echo "$result"
+    [[ $exit_code -eq 0 ]] && print -r -- "$result"
     return $exit_code
 }
 
@@ -157,7 +157,7 @@ _em_ai_execute() {
             if ! _em_ai_validate_extra_args "$extra"; then
                 return 1
             fi
-            echo "$input" | timeout "$timeout_s" \
+            print -r -- "$input" | timeout "$timeout_s" \
                 claude -p "$prompt" --output-format text ${=extra} 2>/dev/null
             local rc=$?
             if [[ $rc -eq 124 ]]; then
@@ -182,7 +182,7 @@ _em_ai_execute() {
             # process. Redirecting to a real file sidesteps the pipe entirely.
             local tmpfile
             tmpfile=$(mktemp "${TMPDIR:-/tmp}/em-ai-agy.XXXXXX") || return 1
-            echo "$input" | timeout "$timeout_s" \
+            print -r -- "$input" | timeout "$timeout_s" \
                 agy -p "$prompt" ${=extra} >"$tmpfile" 2>/dev/null
             local rc=$?
             local raw
@@ -203,7 +203,7 @@ _em_ai_execute() {
                 _flow_log_warning "em-ai: agy returned an unusable response, falling back" 2>/dev/null
                 return 1
             fi
-            echo "$cleaned"
+            print -r -- "$cleaned"
             return 0
             ;;
         gemini)
@@ -215,7 +215,7 @@ _em_ai_execute() {
             if ! _em_ai_validate_extra_args "$extra"; then
                 return 1
             fi
-            echo "$input" | timeout "$timeout_s" \
+            print -r -- "$input" | timeout "$timeout_s" \
                 gemini ${=extra} "$prompt" 2>/dev/null
             local rc=$?
             if [[ $rc -eq 124 ]]; then
@@ -249,7 +249,7 @@ _em_ai_agy_clean_output() {
     local raw="$1"
     # Cut everything from the first "---" separator line or a
     # "**🟢 DONE" / "⏭️ NEXT" style marker onward.
-    echo "$raw" | sed -E '/^---[[:space:]]*$/,$d; /\*\*?(🟢|⏭️|⚠️|🔗)/,$d'
+    print -r -- "$raw" | sed -E '/^---[[:space:]]*$/,$d; /\*\*?(🟢|⏭️|⚠️|🔗)/,$d'
 }
 
 _em_ai_agy_looks_valid() {
