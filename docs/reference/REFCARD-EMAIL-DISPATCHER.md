@@ -97,14 +97,14 @@ mindmap
 | **em folders** | — | `em folders` | List mail folders |
 | **em html** | — | `em html <ID>` | Render HTML email in terminal |
 | **em attach** | `a` | `em attach <ID> [OUT_DIR]` | Download all attachments from email |
-| **em attach list** | — | `em attach list <ID>` | Show attachment table (name, MIME type, size) |
+| **em attach list** | — | `em attach list <ID>` | List attachments (name, type, size) |
 | **em attach get** | — | `em attach get <ID> <file> [dir]` | Download a specific named attachment |
 | **em cache** | — | `em cache <action>` | Cache operations (stats, prune, clear, warm) |
 | **em calendar** | `cal` | `em calendar <ID>` | Parse ICS attachment; optionally add to Apple Calendar |
 | **em watch** | `w` | `em watch start\|stop\|status\|log` | IMAP IDLE background watcher [experimental] |
 | **em doctor** | `dr` | `em doctor` | Dependency health check |
 | **em help** | `h, --help` | `em help` | Show all commands |
-| **em delete** | `del, rm` | `em delete <ID> [--folder F] [--query Q] [--pick] [--purge]` | Delete email(s) — move to Trash (or permanent with --purge) |
+| **em delete** | `del, rm` | `em delete <ID> [--folder F] [--query Q] [--pick] [--purge]` | Delete email(s) — move to Trash (`--purge` erases mail already in the trash) |
 | **em create-folder** | `cf` | `em create-folder <name>` | Create a new mail folder |
 | **em delete-folder** | `df` | `em delete-folder <name>` | Delete folder (type-to-confirm) |
 | **em move** | `mv` | `em move <FOLDER> <ID>... [--from F\|--pick\|--recent]` | Move email(s) to folder |
@@ -126,7 +126,7 @@ Environment variables (set in shell, `.env`, or `.flow/email.conf`):
 | `FLOW_EMAIL_AI` | `claude` | enum | AI backend: `claude` \| `gemini` \| `none` |
 | `FLOW_EMAIL_PAGE_SIZE` | `25` | int | Default inbox list size |
 | `FLOW_EMAIL_FOLDER` | `INBOX` | string | Default folder (mailbox name) |
-| `FLOW_EMAIL_TRASH_FOLDER` | `Trash` | string | Trash folder (Exchange: `Deleted Items`) |
+| `FLOW_EMAIL_TRASH_FOLDER` | unset | string | Trash folder (Exchange: `Deleted Items`); unset = ask the mail server |
 | `FLOW_EMAIL_AI_TIMEOUT` | `30` | int | AI draft timeout in seconds |
 | `FLOW_EMAIL_CACHE_MAX_MB` | `50` | int | Max cache size in MB (0 = no limit) |
 | `FLOW_EMAIL_CACHE_WARM` | `false` | bool | Enable background cache warming on `em dash` |
@@ -278,7 +278,7 @@ em reply 42 --batch              # Non-interactive batch mode (preview + y/N onl
 ```bash
 # Version-gated features activate based on himalaya CLI version
 _em_hml_version          # Returns "X.Y.Z" string
-_em_hml_version_gte 1.0  # Returns 0 if himalaya >= 1.0
+_em_hml_version_gte 3.0  # Returns 0 if himalaya >= 3.0
 ```
 
 `em doctor` reports the himalaya version and which progressive-enhancement features are active.
@@ -300,7 +300,7 @@ Delete 5 email(s)? [y/N]
 - `em delete <ID>` → simple `[y/N]`
 - `em delete --folder <F>` → shows subject list + `[y/N]`
 - `em delete --query <Q>` → shows matching subjects + `[y/N]`
-- `em delete --purge <ID>` → requires full word `yes` (not just `y`)
+- `em delete --folder "Trash" --purge [<ID>]` → erases mail already in the trash, after typing `yes`; exits 69 for any other folder
 
 ### Draft Preservation
 
@@ -542,7 +542,7 @@ em delete 42                    # Move to Trash (with confirm)
 em del 42 43 44                 # Batch delete
 em delete --folder Spam         # Delete all in folder
 em delete --query "newsletter"  # Delete by search
-em delete --purge 42            # PERMANENT delete (requires "yes")
+em delete --folder Trash --purge 42  # Erase for good (type yes)
 em move Archive 42              # Move to Archive
 em mv Archive 10 20 30          # Batch move
 em move --pick 42               # fzf folder picker
@@ -565,7 +565,7 @@ em html 42                      # Render HTML in terminal
 # Attachments (v2.0: enhanced)
 em attach 42                    # Download all attachments
 em attach 42 ~/Downloads        # Save to specific directory
-em attach list 42               # Show attachment table (name, MIME, size)
+em attach list 42               # List attachments
 em attach get 42 report.pdf     # Download specific file to ~/Downloads
 em attach get 42 report.pdf ~/Documents  # Download to custom directory
 
@@ -761,7 +761,7 @@ em attach 42 ~/Documents        # Custom directory
 FLOW_EMAIL_AI=claude
 FLOW_EMAIL_PAGE_SIZE=30
 FLOW_EMAIL_FOLDER=INBOX
-FLOW_EMAIL_TRASH_FOLDER=Trash          # Exchange: "Deleted Items"
+FLOW_EMAIL_TRASH_FOLDER=Trash          # Unset = ask the server
 FLOW_EMAIL_AI_TIMEOUT=45
 ```
 

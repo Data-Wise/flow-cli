@@ -93,11 +93,11 @@ test_undo_nothing_to_undo() {
 # ═══════════════════════════════════════════════════════════════
 
 test_undo_star_retoggles_same_ids() {
-    test_case "_em_undo of a star action re-calls _em_star with the same ids"
-    create_mock "_em_star"
+    test_case "_em_undo of a star action re-toggles the same ids"
+    create_mock "_em_star_toggle"
     _em_undo_record "star" "42 43"
     _em_undo &>/dev/null
-    assert_mock_called "_em_star" 1 && assert_mock_args "_em_star" "42 43" && test_pass
+    assert_mock_called "_em_star_toggle" 1 && assert_mock_args "_em_star_toggle" "42 43" && test_pass
     reset_mocks
 }
 
@@ -120,17 +120,19 @@ test_undo_unflag_flags_same_ids() {
 }
 
 test_undo_move_swaps_src_dst() {
-    test_case "_em_undo of a move action calls _em_hml_move with src/dst swapped"
+    test_case "_em_undo of a move finds the emails by Message-ID and moves them back"
     create_mock "_em_hml_move" 'return 0'
-    _em_undo_record "move" "INBOX" "Archive" "42 43"
+    # The IDs changed with the move; 43 is some other email
+    create_mock "_em_hml_list" 'echo "[{\"id\":\"7\",\"message_id\":\"<a@x>\"},{\"id\":\"8\",\"message_id\":\"<b@x>\"},{\"id\":\"43\",\"message_id\":\"<c@x>\"}]"'
+    _em_undo_record "move" "INBOX" "Archive" "<a@x> <b@x>"
     _em_undo &>/dev/null
-    assert_mock_called "_em_hml_move" 1 && assert_mock_args "_em_hml_move" "Archive INBOX 42 43" && test_pass
+    assert_mock_called "_em_hml_move" 1 && assert_mock_args "_em_hml_move" "Archive INBOX 7 8" && test_pass
     reset_mocks
 }
 
 test_undo_clears_state_after_running() {
     test_case "_em_undo clears the recorded state after a successful undo (one-step only)"
-    create_mock "_em_star"
+    create_mock "_em_star_toggle"
     _em_undo_record "star" "1"
     _em_undo &>/dev/null
     local got
@@ -141,11 +143,13 @@ test_undo_clears_state_after_running() {
 test_undo_move_failure_does_not_clear_state() {
     test_case "_em_undo of a move that fails does NOT clear state (nothing to retry-undo)"
     create_mock "_em_hml_move" 'return 1'
-    _em_undo_record "move" "INBOX" "Archive" "42"
+    create_mock "_em_hml_list" 'echo "[{\"id\":\"7\",\"message_id\":\"<a@x>\"}]"'
+    _em_undo_record "move" "INBOX" "Archive" "<a@x>"
     _em_undo &>/dev/null
     local got
     got=$(_em_undo_get)
-    if [[ "$got" == "move|INBOX|Archive|42" ]]; then test_pass; else test_fail "expected state preserved, got: '$got'"; fi
+    if [[ "$got" == "move|INBOX|Archive|<a@x>" ]]; then assert_mock_called "_em_hml_move" 1 && test_pass; else test_fail "expected state preserved, got: '$got'"; fi
+    reset_mocks
 }
 
 # ═══════════════════════════════════════════════════════════════
@@ -225,6 +229,7 @@ test_move_recent_picks_from_list() {
     test_case "em move --recent lets the user pick a numbered recent folder"
     _em_recent_folders_add "Archive"
     _em_recent_folders_add "Projects"
+    create_mock "_em_hml_list" 'echo "[]"'
     create_mock "_em_hml_move" 'return 0'
     echo "1" | _em_move --recent 42 &>/dev/null
     assert_mock_called "_em_hml_move" 1 && assert_mock_args "_em_hml_move" "INBOX Projects 42" && test_pass

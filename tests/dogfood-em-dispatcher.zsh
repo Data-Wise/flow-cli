@@ -700,9 +700,9 @@ echo ""
 
 echo "${CYAN}--- Section 16: New Configuration Defaults ---${RESET}"
 
-run_test "FLOW_EMAIL_TRASH_FOLDER default is set" '
-    [[ -n "$FLOW_EMAIL_TRASH_FOLDER" ]] || return 1
-    [[ "$FLOW_EMAIL_TRASH_FOLDER" == "Trash" ]] || { echo "Got: $FLOW_EMAIL_TRASH_FOLDER"; return 1; }
+run_test "FLOW_EMAIL_TRASH_FOLDER has no default (the server is asked)" '
+    local got=$(unset FLOW_EMAIL_TRASH_FOLDER; source "$PROJECT_ROOT/lib/dispatchers/email-dispatcher.zsh" 2>/dev/null; echo "$FLOW_EMAIL_TRASH_FOLDER")
+    [[ -z "$got" ]] || { echo "Got: $got"; return 1; }
 '
 
 echo ""

@@ -3348,7 +3348,7 @@ calendar ICS parsing, and IMAP IDLE background watching.
 | `em pick [FOLDER]` | `em p` | fzf email browser with multi-select |
 | `em delete <ID>` | `em del`, `em rm` | Delete email (move to Trash) |
 | `em delete --folder <F>` | | Delete all in folder (with confirmation) |
-| `em delete --purge <ID>` | | Permanent delete (requires typing "yes") |
+| `em delete --folder "Trash" --purge [<ID>]` | | Erase mail already in the trash (type `yes`) |
 | `em create-folder <name>` | `em cf` | Create a new mail folder |
 | `em delete-folder <name>` | `em df` | Delete folder (type-to-confirm) |
 | `em move <FOLDER> <ID>...` | `em mv` | Move email(s) to folder (`--pick` for fzf, `--recent` for last 3) |
@@ -3367,7 +3367,7 @@ calendar ICS parsing, and IMAP IDLE background watching.
 | `em folders` | | List mail folders |
 | `em html <ID>` | | Render HTML email in terminal |
 | `em attach <ID> [dir]` | `em a` | Download all attachments |
-| `em attach list <ID>` | | Show attachment table (name, MIME, size) |
+| `em attach list <ID>` | | List attachments (name, type, size) |
 | `em attach get <ID> <file> [dir]` | | Download a specific named attachment |
 | `em calendar <ID>` | `em cal` | Parse ICS attachment; add to Apple Calendar |
 | `em watch start\|stop\|status\|log` | `em w` | IMAP IDLE background watcher [experimental] |
@@ -3403,7 +3403,7 @@ em digest                  # AI-grouped daily summary
 em delete --folder Spam    # Delete all spam (with confirmation)
 em restore 42              # Restore from Trash to INBOX
 em todo 42                 # Extract action items from email
-em attach list 42          # Show attachment table (v2.0)
+em attach list 42          # List attachments
 em attach get 42 file.ics  # Download specific attachment (v2.0)
 em calendar 42             # Parse ICS and add to Calendar.app (v2.0)
 em create-folder "Work"    # Create mail folder (v2.0)
@@ -3424,7 +3424,7 @@ enhancement based on the installed himalaya CLI version.
 | `FLOW_EMAIL_AI` | `claude` | AI backend (claude/agy/gemini legacy/none) |
 | `FLOW_EMAIL_PAGE_SIZE` | `25` | Default inbox page size |
 | `FLOW_EMAIL_FOLDER` | `INBOX` | Default folder |
-| `FLOW_EMAIL_TRASH_FOLDER` | `Trash` | Trash folder (Exchange: "Deleted Items") |
+| `FLOW_EMAIL_TRASH_FOLDER` | unset | Trash folder (Exchange: "Deleted Items"); unset = ask the mail server |
 | `FLOW_EMAIL_AI_TIMEOUT` | `30` | AI operation timeout (seconds) |
 
 ### Safety
@@ -3433,7 +3433,7 @@ enhancement based on the installed himalaya CLI version.
 - **Smart TTY detection:** Non-interactive contexts (no TTY) auto-route to batch path, preventing `$EDITOR` hangs.
 - **`--prompt` flag:** Available on `reply`, `send`, and `forward`. Forces batch mode. Implies `--ai` on `em send`.
 - **`--backend` flag:** Override AI backend per-command (e.g. `--backend agy`).
-- Every delete requires `[y/N]` confirmation (default: No). `--purge` requires typing "yes".
+- Every delete requires `[y/N]` confirmation (default: No). `--purge` works only in the trash folder and asks you to type `yes`.
 - Folder/query deletes show count + first 5 subjects before confirming.
 - `em delete-folder` requires typing the folder name in full.
 - Move, restore, and flag operations are immediate (reversible, no confirmation needed).

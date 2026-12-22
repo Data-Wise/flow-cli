@@ -32,7 +32,7 @@ em doctor
 ```
 
 ```text
-  ok  himalaya             himalaya 1.1.0
+  ok  himalaya             himalaya v3.0.0
   ok  jq                   jq-1.7.1
   ok  fzf                  0.58.0 (...)
   ---  terminal-notifier   brew install terminal-notifier
@@ -295,11 +295,10 @@ em attach 42 ~/Downloads/email-42/
 
 The bare `em attach <ID>` command still works exactly as before. The `list` and `get` subcommands are additive.
 
-**Tip:** If you try `em attach get` with a filename that does not exist in the email, the error message tells you what to do:
+**Tip:** If you try `em attach get` with a filename that does not exist in the email, the error message says so:
 
 ```text
   File 'wrong-name.pdf' not found in attachments
-  Use em attach list 42 to see available files
 ```
 
 ---
@@ -363,12 +362,12 @@ em v2.0 includes a version-detection layer that reads the installed himalaya ver
 
 ### How it works
 
-On the first call to any himalaya-backed feature in a session, em runs `himalaya --version` once and caches the result. Subsequent calls in the same session use the cached value at no additional cost.
+On the first call to any himalaya-backed feature in a session, em runs `himalaya --version` once and caches the result. Later calls use the cached value until the himalaya binary changes.
 
-Features that require specific himalaya versions gate themselves:
+`em` needs himalaya 2.0 or newer. With an older one, commands that use it exit 69:
 
 ```text
-  em: 'attach list' requires himalaya >= 1.2.0 (installed: 1.1.0)
+  himalaya 2.0 or newer is required (installed: 1.1.0)
   Upgrade: brew upgrade himalaya
 ```
 
@@ -381,7 +380,7 @@ himalaya --version
 ```
 
 ```text
-himalaya 1.1.0
+himalaya v3.0.0 +imap +smtp
 ```
 
 ```zsh
@@ -482,7 +481,6 @@ After this tutorial, you should be able to:
 - [x] Understand the send/reply safety gate and use `--force` when appropriate
 - [x] Run `em calendar <ID>` to extract ICS events and optionally add them to Apple Calendar
 - [x] Start and stop the IMAP IDLE watcher with `em watch start` / `em watch stop`
-- [x] Use `em attach list <ID>` to inspect attachments before downloading
 - [x] Download a specific file with `em attach get <ID> <filename>`
 - [x] Create folders with `em create-folder` and delete with type-to-confirm protection
 - [x] Understand that version detection is automatic and gates features to the installed himalaya

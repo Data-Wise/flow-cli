@@ -1,8 +1,12 @@
 #!/usr/bin/env zsh
 # e2e-em-dispatcher.zsh — End-to-end tests for em email dispatcher
 #
-# Requires: himalaya configured with a working email account
-# Safety: Read-only operations only. No emails sent in automated mode.
+# Requires: himalaya configured with a sandbox email account, and both
+#           FLOW_TEST_REAL_HIMALAYA=1 and FLOW_TEST_EM_ACCOUNT=<account name>.
+#           Skips (exit 77) otherwise, before the plugin loads or mail is read.
+# Safety: Read-only operations only. No emails sent in automated mode. Every
+#         himalaya call goes through tests/fixtures/himalaya/guard, which refuses
+#         deletes, sends and flag changes unless FLOW_TEST_EM_FOLDER is set too.
 #
 # Usage: zsh tests/e2e-em-dispatcher.zsh
 #        zsh tests/e2e-em-dispatcher.zsh --send   # Enable send tests (emails self)
@@ -17,6 +21,13 @@ YELLOW='\033[0;33m'
 CYAN='\033[0;36m'
 DIM='\033[2m'
 RESET='\033[0m'
+
+if [[ "$FLOW_TEST_REAL_HIMALAYA" != 1 || -z "$FLOW_TEST_EM_ACCOUNT" ]]; then
+    echo "SKIP: set FLOW_TEST_REAL_HIMALAYA=1 and FLOW_TEST_EM_ACCOUNT=<sandbox account> to run"
+    exit 77
+fi
+export FLOW_TEST_REAL_HIMALAYA FLOW_TEST_EM_ACCOUNT
+export PATH="$SCRIPT_DIR/fixtures/himalaya/guard:$PATH"
 
 TESTS_RUN=0
 TESTS_PASSED=0

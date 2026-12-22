@@ -146,7 +146,7 @@ test_himalaya_version_shown() {
 }
 
 test_version_check_passes() {
-    test_case "himalaya version >= 1.0.0 check shows success"
+    test_case "himalaya version >= 2.0.0 check shows success"
 
     if ! command -v himalaya >/dev/null 2>&1; then
         test_skip "himalaya not installed"
@@ -155,7 +155,7 @@ test_version_check_passes() {
 
     local stripped=$(echo "$CACHED_NORMAL" | strip_ansi)
 
-    if echo "$stripped" | grep -q "himalaya version.*>= 1.0.0"; then
+    if echo "$stripped" | grep -q "himalaya version.*>= 2.0.0"; then
         test_pass
     else
         test_fail "Expected version check success line"

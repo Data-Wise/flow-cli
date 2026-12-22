@@ -119,6 +119,11 @@ and `watch` entries follow the decisions below.
 2. **Folder management.** v3 uses `mailbox create/delete`; v2 uses `imap create/delete`; expunge is
    `imap expunge` on both. With no IMAP backend, the v2 calls and expunge report "not supported on
    this backend". *Confirmed 2026-12-20; it amends the earlier "IMAP only" decision.*
+   **Amended 2026-12-21 (delete):** both versions first run `imap delete -- NAME`. v3's
+   `mailbox delete NAME` looks the name up in the config's `mailbox.alias` and the server's roles before
+   the folder names: on a throwaway maildir with `archive = "AllMail"`, `mailbox delete Archive` deleted
+   `AllMail`. Without IMAP, v3 lists the mailboxes, needs an exact name match, and deletes by id; if the
+   id equals the name it refuses with exit 69.
 3. **Exit codes.** "Not available" and "not supported" use **exit 69** (EX_UNAVAILABLE), because the
    dispatcher already uses 2 for "discarded or cancelled" (`gate_result -eq 2`, callers return 0) and
    himalaya v3 uses 3 for partial errors. Existing callers are audited so none treats 69 as success.
@@ -127,6 +132,8 @@ and `watch` entries follow the decisions below.
    One deliberate exception: snooze (`email-dispatcher.zsh:2788`) used to swallow a move failure as "best
    effort, folder may not exist". It now creates the `Snoozed` folder first, and on any remaining failure
    prints one clean warning and does not print the success line.
+   **Amended 2026-12-21 (snooze):** it moves first and creates `Snoozed` only if the move fails and the
+   folder is missing, then retries. Creating first costs an extra IMAP call on every snooze.
 5. **Disabled features.** `message watch`, `envelope watch` (so `em watch` and `lib/em-watch.zsh`) and
    `flag list` print "not available on himalaya v2/v3" and exit 69. `flag list` stays disabled: nothing
    in `lib/` calls `_em_hml_flags` with `list` (only add and remove are used).
@@ -142,6 +149,18 @@ and `watch` entries follow the decisions below.
    `json-schema` pins its shape, with `FLOW_EMAIL_TRASH_FOLDER` as the override. From any other folder it prints
    "move to Trash first" and exits 69. A raw `imap store` plus expunge rebuild is rejected: it works on
    sequence numbers and raw flags, so a mistake purges the wrong mail.
+   **Amended 2026-12-21 (slice 2 findings):**
+   - `account list --json` has no aliases or roles. The trash folder is `FLOW_EMAIL_TRASH_FOLDER`, else the
+     folder with role `trash` in `mailbox list --json`, else one named exactly `Trash`, else exit 69. The
+     variable's old default, `Trash`, is gone: it was wrong on Exchange ("Deleted Items").
+   - `--folder` must name that folder exactly. IDs belong to one folder, so treating a separate `Trash`
+     as "Deleted Items" would erase other mail.
+   - `message delete` replies `action: "deleted"` inside the trash and `"moved-to-trash"` elsewhere (seen on
+     throwaway maildirs with both versions). `em` reports a purge only for `"deleted"`.
+   - On IMAP, v2.2.1 exits 0 when no ID matches. `message move` says so in its reply, which `em` checks;
+     `flag add` replies the same either way, so `em flag` on a missing ID still reports success.
+   - Not verified on a real IMAP account: a move between two folders, delete and purge.
+   - v3.0.0 rejects the config keys `message.delete.style` and `message.read.headers`.
 8. **Flag names.** `em` lowercases flag names before calling himalaya, and its JSON consumers (`jq`
    matching `Seen`) are checked against the real `--json` flag spelling in slice 2.
 9. **Compose and reply flow.** Himalaya prints plain RFC 5322 and does not compile MML

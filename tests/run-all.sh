@@ -175,6 +175,12 @@ run_test ./tests/test-em-ai-switch.zsh
 run_test ./tests/test-em-ai-agy.zsh
 run_test ./tests/test-em-move-restore.zsh
 run_test ./tests/test-em-undo.zsh
+run_test ./tests/test-himalaya-stub.zsh
+run_test ./tests/test-em-himalaya-v2.zsh
+run_test ./tests/test-em-delete.zsh
+run_test ./tests/test-em-v2-attachments.zsh
+run_test ./tests/test-em-v2-folders.zsh
+run_test ./tests/test-em-v2-version.zsh
 run_test ./tests/test-tok.zsh
 run_test ./tests/test-tok-sync.zsh
 run_test ./tests/test-claude-sync.zsh

@@ -99,7 +99,7 @@ This checks all dependencies and shows your current configuration:
 ```text
 em doctor — Email Dependency Check
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ok  himalaya             v1.0.0
+  ok  himalaya             v3.0.0
   ok  jq                   jq-1.7
   ok  fzf                  0.44.1
   ok  bat                  v0.24.0
@@ -714,12 +714,12 @@ em attach <ID> /tmp/files       # Download all to specific directory
 em a <ID>                       # Shortcut
 
 # v2.0: Targeted attachment operations
-em attach list <ID>             # Show attachment table (name, MIME, size)
+em attach list <ID>             # List attachments (name, type, size)
 em attach get <ID> report.pdf   # Download specific file to ~/Downloads
 em attach get <ID> report.pdf ~/Documents  # Download to custom directory
 ```
 
-**Example — attachment list:**
+**Example — attachment list** (from himalaya 1):
 
 ```bash
 $ em attach list 42
@@ -1559,10 +1559,9 @@ em delete --query "newsletter"   # Shows matching subjects, requires [y/N]
 # Interactive delete (fzf multi-select)
 em delete --pick                 # Tab to select, Enter to confirm
 
-# PERMANENT delete (purge)
-em delete --purge 42             # Flag as Deleted + EXPUNGE
-em delete --folder Trash --purge # Purge entire Trash
 ```
+
+`em delete --folder "Trash" --purge` erases mail that is already in the trash folder, for good. Add IDs to erase only those. It asks you to type `yes`. From any other folder it exits 69 and tells you to delete first.
 
 **Safety levels:**
 
@@ -1588,7 +1587,7 @@ _em_hml_flags add <ID> Deleted    # Mark as deleted
 | `em delete <ID>` | `[y/N]` (default No) | Yes (in Trash) |
 | `em delete --folder` | Subject preview + `[y/N]` | Yes (in Trash) |
 | `em delete --query` | Subject preview + `[y/N]` | Yes (in Trash) |
-| `em delete --purge` | Must type full word `yes` | **No** |
+| `em delete --purge` | None: exits 69 | Nothing is deleted |
 
 ### Move Emails
 

@@ -10,6 +10,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and this pro
 
 ### Fixed
 
+- `em` understands himalaya 2 and 3 version text, and `em folders`, `em create-folder` and `em delete-folder` work with both. `em delete-folder` deletes by exact name, so a mailbox alias in the himalaya config cannot send it to another folder. Replying, forwarding, sending and `em watch` are still being converted
+- Listing, searching, reading, flagging, moving, deleting, restoring, snoozing and attachments in `em` work with himalaya 2 and 3, and show himalaya's own error when they fail instead of reporting success or an empty inbox
+- `em snooze` never moved the mail, because it passed the folders in the wrong order. It now moves first and records the snooze only if that worked
+- `em move`, `em restore` and `em delete` fail when himalaya reports that an ID matched nothing
+- `em pick <folder>` acts on that folder, not the default one
+- `em inbox` columns no longer shift for read mail, and `em calendar` shows the event it parsed
+- `flow doctor` names the default himalaya account and allows 20 seconds for the IMAP check
+- `em` shows himalaya's own error when a folder command fails, and the folder picker no longer reports a failed move as done
 - `focus`/`catch`/`crumb`/`win --help` no longer written as data (#524, #525)
 - `claude-sync` commits what it adds and skips only `flow-test-sandbox` memory directories (#529-#531)
 - Test runner prints the last 40 lines of a failing suite, and `stat` flavor detection works with uutils on Ubuntu CI (#534, #536)
@@ -18,6 +26,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and this pro
 
 ### Changed
 
+- `em` needs himalaya 2.0 or newer: with 1.x, no himalaya or an unreadable version, commands that use it exit 69 and say why. `em doctor` and `flow doctor` check for 2.0.0
+- `em delete --purge` erases only mail that is already in the trash folder, after you type `yes`; from any other folder it exits 69
+- `FLOW_EMAIL_TRASH_FOLDER` has no default: `em` asks the mail server which folder is the trash. Setting it saves that call, a few seconds per delete
+- `em find` searches for the literal phrase
+- `em undo` finds moved mail by its Message-ID and moves back all of it or nothing. `em move` lists the source folder first to record those, which adds a few seconds
+- The live `em` test suite runs only with `FLOW_TEST_REAL_HIMALAYA=1` and `FLOW_TEST_EM_ACCOUNT` set (#542)
 - Claude aliases point at `~/.claude-personal`; `claude-work`/`cc-work` remain as deprecated forwards; `claude-use` picks the account for Codex-delegated jobs (#538, #539)
 - `R` is aliased to `arf` and the radian config was dropped from the shipped `zshrc` (#533)
 

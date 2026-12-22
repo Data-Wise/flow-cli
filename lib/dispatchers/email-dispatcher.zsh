@@ -52,7 +52,7 @@ fi
 : ${FLOW_EMAIL_AI:=claude}              # AI backend: claude | agy | gemini (legacy) | none
 : ${FLOW_EMAIL_PAGE_SIZE:=25}           # Default inbox page size
 : ${FLOW_EMAIL_FOLDER:=INBOX}           # Default folder
-: ${FLOW_EMAIL_TRASH_FOLDER:=Trash}     # Trash folder (Exchange: "Deleted Items")
+: ${FLOW_EMAIL_TRASH_FOLDER:=}          # Trash folder; empty = ask the mail server
 : ${FLOW_EMAIL_AI_TIMEOUT:=30}          # AI draft timeout in seconds
 
 # Load config file overrides (project .flow/email.conf > global)
@@ -223,7 +223,7 @@ ${_C_DIM}em star is the toggle (also batch-capable) — see 'em help manage'${_C
 ${_C_BLUE}MANAGE${_C_NC}:
   ${_C_CYAN}em delete <ID>${_C_NC}       Delete email (move to Trash)
   ${_C_CYAN}em delete --pick${_C_NC}     Interactive multi-select delete
-  ${_C_CYAN}em delete --purge${_C_NC}    Permanent delete (requires \"yes\")
+  ${_C_CYAN}em delete --folder <TRASH> --purge${_C_NC} Erase mail already in the trash
   ${_C_CYAN}em move <FOLDER> <ID>...${_C_NC} Move to folder (multi-ID, --pick for fzf)
   ${_C_CYAN}em restore <ID>${_C_NC}     Restore from Trash to INBOX
   ${_C_CYAN}em flag <ID>...${_C_NC}     One-way: set starred (batch-capable)
@@ -236,7 +236,7 @@ ${_C_BLUE}MANAGE${_C_NC}:
             echo -e "
 ${_C_MAGENTA}SAFETY${_C_NC}: Three tiers of confirmation, scaled to how reversible the action is:
   ${_C_DIM}1. Reversible (delete)${_C_NC}       ${_C_YELLOW}[y/N/e]${_C_NC} single keypress (default: No, e=edit)
-  ${_C_DIM}2. Irreversible (--purge)${_C_NC}     Type the word ${_C_YELLOW}yes${_C_NC} in full
+  ${_C_DIM}2. Irreversible (--purge)${_C_NC}     Trash folder only; type 'yes' in full
   ${_C_DIM}3. Bulk irreversible (delete-folder)${_C_NC} Type the folder name in full
   Send/reply/forward use the same two-phase gate as tier 1: preview then ${_C_YELLOW}[y/N/e]${_C_NC}.
 "
@@ -333,7 +333,7 @@ ${_C_BLUE}FOLDERS${_C_NC}:
 
 ${_C_BLUE}ATTACHMENTS${_C_NC}:
   ${_C_CYAN}em attach <ID>${_C_NC}            Download all attachments
-  ${_C_CYAN}em attach list <ID>${_C_NC}       Show attachment list (name, MIME, size)
+  ${_C_CYAN}em attach list <ID>${_C_NC}       List attachments (name, type, size)
   ${_C_CYAN}em attach get <ID> <file>${_C_NC} Download specific attachment
 
 ${_C_BLUE}CALENDAR${_C_NC}:
@@ -356,7 +356,7 @@ ${_C_BLUE}ORGANIZE${_C_NC}:
 ${_C_BLUE}MANAGE${_C_NC}:
   ${_C_CYAN}em delete <ID>${_C_NC}       Delete email (move to Trash)
   ${_C_CYAN}em delete --pick${_C_NC}     Interactive multi-select delete
-  ${_C_CYAN}em delete --purge${_C_NC}    Permanent delete (requires \"yes\")
+  ${_C_CYAN}em delete --folder <TRASH> --purge${_C_NC} Erase mail already in the trash
   ${_C_CYAN}em move <FOLDER> <ID>...${_C_NC} Move to folder (multi-ID, --pick for fzf)
   ${_C_CYAN}em restore <ID>${_C_NC}     Restore from Trash to INBOX
   ${_C_CYAN}em flag <ID>...${_C_NC}     One-way: set starred (batch-capable)
@@ -393,7 +393,7 @@ ${_C_MAGENTA}ALIASES${_C_NC}: short forms for the most-used commands:
 
 ${_C_MAGENTA}SAFETY${_C_NC}: Three tiers of confirmation, scaled to how reversible the action is:
   ${_C_DIM}1. Reversible (delete)${_C_NC}       ${_C_YELLOW}[y/N/e]${_C_NC} single keypress (default: No, e=edit)
-  ${_C_DIM}2. Irreversible (--purge)${_C_NC}     Type the word ${_C_YELLOW}yes${_C_NC} in full
+  ${_C_DIM}2. Irreversible (--purge)${_C_NC}     Trash folder only; type 'yes' in full
   ${_C_DIM}3. Bulk irreversible (delete-folder)${_C_NC} Type the folder name in full
   Send/reply/forward use the same two-phase gate as tier 1: preview then ${_C_YELLOW}[y/N/e]${_C_NC}.
 
@@ -427,24 +427,40 @@ ${_C_DIM}See also: em doctor (check deps), flow doctor (full health)${_C_NC}
 # ═══════════════════════════════════════════════════════════════════
 
 _em_require_himalaya() {
-    if command -v himalaya &>/dev/null; then
-        return 0
+    # Returns: 0 if himalaya 2.0 or newer is on PATH, 69 otherwise
+    if ! command -v himalaya &>/dev/null; then
+        # Check common install locations not in PATH
+        local loc
+        for loc in "$HOME/.cargo/bin/himalaya" /opt/homebrew/bin/himalaya /usr/local/bin/himalaya; do
+            if [[ -x "$loc" ]]; then
+                # Add to PATH for this session so subsequent calls find it
+                export PATH="${loc:h}:$PATH"
+                break
+            fi
+        done
     fi
 
-    # Check common install locations not in PATH
-    local loc
-    for loc in "$HOME/.cargo/bin/himalaya" /opt/homebrew/bin/himalaya /usr/local/bin/himalaya; do
-        if [[ -x "$loc" ]]; then
-            # Add to PATH for this session so subsequent calls find it
-            export PATH="${loc:h}:$PATH"
-            return 0
-        fi
-    done
+    _em_hml_version_load
+    case $? in
+        0) ;;
+        1)
+            _flow_log_error "himalaya not found"
+            echo "Install: ${_C_CYAN}brew install himalaya${_C_NC} or ${_C_CYAN}cargo install himalaya${_C_NC}"
+            echo "Setup:   ${_C_CYAN}em doctor${_C_NC} for full dependency check"
+            return 69
+            ;;
+        *)
+            _flow_log_error "em could not read the himalaya version"
+            echo "Check:   ${_C_CYAN}himalaya --version${_C_NC} ($(whence -p himalaya))"
+            return 69
+            ;;
+    esac
 
-    _flow_log_error "himalaya not found"
-    echo "Install: ${_C_CYAN}brew install himalaya${_C_NC} or ${_C_CYAN}cargo install himalaya${_C_NC}"
-    echo "Setup:   ${_C_CYAN}em doctor${_C_NC} for full dependency check"
-    return 1
+    if ! _em_hml_version_gte "$_EM_HML_MIN_VERSION"; then
+        _flow_log_error "himalaya 2.0 or newer is required (installed: $_EM_HML_VERSION)"
+        echo "Upgrade: ${_C_CYAN}brew upgrade himalaya${_C_NC} or ${_C_CYAN}cargo install --force himalaya${_C_NC}"
+        return 69
+    fi
 }
 
 # ═══════════════════════════════════════════════════════════════════
@@ -453,16 +469,19 @@ _em_require_himalaya() {
 
 _em_inbox() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
     local page_size="${1:-$FLOW_EMAIL_PAGE_SIZE}"
     local folder="${2:-$FLOW_EMAIL_FOLDER}"
 
-    _em_hml_list "$folder" "$page_size" | _em_render_inbox_json
+    local json rc
+    json=$(_em_hml_list "$folder" "$page_size"); rc=$?
+    [[ -n "$json" ]] && print -r -- "$json" | _em_render_inbox_json
+    return $rc
 }
 
 _em_read() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
     local msg_id="" fmt="plain" raw=false
 
     # Parse flags: em read [--html|--md|--raw] <ID>
@@ -489,87 +508,60 @@ _em_read() {
         return
     fi
 
-    # [1] Validate ID exists — himalaya silently returns empty for non-existent UIDs
-    local envelope=""
-    if command -v jq &>/dev/null; then
-        _em_validate_msg_id "$msg_id" || return 1
-        envelope=$(_em_hml_list "$folder" 100 2>/dev/null \
-            | jq -r --argjson id "$msg_id" '.[] | select(.id == $id)' 2>/dev/null)
-    fi
-
-    if [[ -z "$envelope" ]]; then
-        # ID might be beyond the last 100, or genuinely invalid
-        # Try to read anyway — if himalaya returns content, it's valid
-        local test_body
-        test_body=$(_em_hml_read "$msg_id" text "$folder" 2>/dev/null)
-        if [[ -z "$test_body" ]]; then
-            _flow_log_error "Email #${msg_id} not found in ${folder}"
-            echo -e "  ${_C_DIM}Use ${_C_CYAN}em inbox${_C_DIM} to see valid email IDs${_C_NC}"
-            return 1
-        fi
-        # Body is valid but envelope wasn't in cache — display without header
-        if [[ "$fmt" == "html" || "$fmt" == "md" ]]; then
-            local html_body
-            html_body=$(_em_hml_read "$msg_id" html "$folder")
-            if [[ -n "$html_body" ]]; then
-                if [[ "$fmt" == "md" ]]; then
-                    _em_render_markdown "$html_body"
-                else
-                    _em_render "$html_body" "html"
-                fi
-            else
-                echo "$test_body" | _em_render_email_body
-            fi
-        else
-            echo "$test_body" | _em_render_email_body
-        fi
-        return
-    fi
-
-    # [2] Display header from envelope
-    local from_name from_addr subject edate
-    from_name=$(echo "$envelope" | jq -r '.from.name // empty' 2>/dev/null)
-    from_addr=$(echo "$envelope" | jq -r '.from.addr // empty' 2>/dev/null)
-    subject=$(echo "$envelope" | jq -r '.subject // "(no subject)"' 2>/dev/null)
-    edate=$(echo "$envelope" | jq -r '.date // empty' 2>/dev/null)
-
-    local from_display="${from_name:-$from_addr}"
-    [[ -n "$from_name" && -n "$from_addr" ]] && from_display="$from_name <$from_addr>"
-
-    echo ""
-    echo -e "  ${_C_BOLD}${subject}${_C_NC}"
-    echo -e "  ${_C_DIM}From: ${from_display}${_C_NC}"
-    echo -e "  ${_C_DIM}Date: ${edate%%T*}${_C_NC}"
-    echo -e "  ${_C_DIM}─────────────────────────────────────────────────${_C_NC}"
-    echo ""
-
-    # [3] Render body
-    local body=""
+    # [1] Read the message. This is the one command that marks mail as read.
+    _em_validate_msg_id "$msg_id" || return 1
+    local body="" shown="$fmt" rc
     if [[ "$fmt" == "html" || "$fmt" == "md" ]]; then
-        body=$(_em_hml_read "$msg_id" html "$folder")
-        if [[ -z "$body" ]]; then
-            # No HTML part — fall back to plain text
+        body=$(_em_hml_read "$msg_id" html "$folder" seen); rc=$?
+        if (( rc == 0 )) && [[ -z "${body//[[:space:]]/}" ]]; then
             _flow_log_warning "No HTML part — showing plain text"
-            body=$(_em_hml_read "$msg_id" text "$folder" 2>/dev/null)
-            if [[ -n "$body" ]]; then
-                echo "$body" | _em_render_email_body
-            fi
-        elif [[ "$fmt" == "md" ]]; then
-            _em_render_markdown "$body"
-        else
-            _em_render "$body" "html"
+            shown="text"
+            body=$(_em_hml_read "$msg_id" text "$folder"); rc=$?
         fi
     else
-        body=$(_em_hml_read "$msg_id" text "$folder" 2>/dev/null)
-        if [[ -n "$body" ]]; then
-            echo "$body" | _em_render_email_body
-        fi
+        body=$(_em_hml_read "$msg_id" text "$folder" seen); rc=$?
+    fi
+    if (( rc != 0 )); then
+        # himalaya's own message is already on stderr
+        _flow_log_error "Could not read email #${msg_id} in ${folder}"
+        echo -e "  ${_C_DIM}Use ${_C_CYAN}em inbox${_C_DIM} to see valid email IDs${_C_NC}"
+        return $rc
     fi
 
-    if [[ -z "$body" ]]; then
+    # Older than the last 100: shown without the header
+    local envelope
+    envelope=$(_em_hml_list "$folder" 100 \
+        | jq -r --argjson id "$msg_id" '.[] | select(.id == $id)')
+
+    # [2] Display header from envelope
+    if [[ -n "$envelope" ]]; then
+        local from_name from_addr subject edate
+        from_name=$(print -r -- "$envelope" | jq -r '.from.name // empty')
+        from_addr=$(print -r -- "$envelope" | jq -r '.from.addr // empty')
+        subject=$(print -r -- "$envelope" | jq -r '.subject // "(no subject)"')
+        edate=$(print -r -- "$envelope" | jq -r '.date // empty')
+
+        local from_display="${from_name:-$from_addr}"
+        [[ -n "$from_name" && -n "$from_addr" ]] && from_display="$from_name <$from_addr>"
+
+        echo ""
+        print -r -- "  ${(g::)_C_BOLD}${subject}${(g::)_C_NC}"
+        print -r -- "  ${(g::)_C_DIM}From: ${from_display}${(g::)_C_NC}"
+        print -r -- "  ${(g::)_C_DIM}Date: ${edate%% *}${(g::)_C_NC}"
+        echo -e "  ${_C_DIM}─────────────────────────────────────────────────${_C_NC}"
+        echo ""
+    fi
+
+    # [3] Render body
+    if [[ -z "${body//[[:space:]]/}" ]]; then
         echo -e "  ${_C_DIM}(no content)${_C_NC}"
         return 1
     fi
+    case "$shown" in
+        md)   _em_render_markdown "$body" ;;
+        html) _em_render "$body" "html" ;;
+        *)    print -r -- "$body" | _em_render_email_body ;;
+    esac
 }
 
 # ═══════════════════════════════════════════════════════════════════
@@ -589,7 +581,7 @@ _em_compose_draft() {
         echo "To: $to"
         echo "Subject: $subject"
         echo ""
-        [[ -n "$body" ]] && echo "$body"
+        [[ -n "$body" ]] && print -r -- "$body"
     } > "$tmpfile"
 
     echo "$tmpfile"
@@ -719,7 +711,7 @@ _em_v2_migration_notice() {
 
 _em_send() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
     local to="" subject="" use_ai=false force_flag=""
     local prompt_text="" backend_override=""
 
@@ -911,7 +903,7 @@ _em_send() {
 
 _em_forward() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
     local msg_id="" to=""
     local force_flag=""
     local prompt_text="" backend_override=""
@@ -1034,7 +1026,7 @@ _em_forward() {
 
 _em_reply() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
     local msg_id=""
     local skip_ai=false
     local reply_all=false
@@ -1178,7 +1170,7 @@ _em_reply() {
 
 _em_find() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
     local query="$*"
     if [[ -z "$query" ]]; then
         _flow_log_error "Search query required"
@@ -1189,14 +1181,19 @@ _em_find() {
     _flow_log_info "Searching: $query"
 
     # Server-side IMAP SEARCH via adapter (much faster than client-side)
-    local json
+    local json rc
     json=$(_em_hml_search "$query" "$FLOW_EMAIL_FOLDER")
 
     # Fallback: if server-side search returns empty/error, try client-side
     if [[ -z "$json" || "$json" == "[]" || "$json" == "null" ]]; then
-        _flow_log_warning "Server search returned no results — trying client-side filter"
-        json=$(_em_hml_list "$FLOW_EMAIL_FOLDER" 100)
-        json=$(echo "$json" | jq --arg q "$query" '
+        if [[ -z "$json" ]]; then
+            _flow_log_warning "Server search failed — filtering the last 100 emails instead"
+        else
+            _flow_log_warning "Server search returned no results — filtering the last 100 emails"
+        fi
+        json=$(_em_hml_list "$FLOW_EMAIL_FOLDER" 100); rc=$?
+        [[ -z "$json" && $rc -ne 0 ]] && return $rc
+        json=$(print -r -- "$json" | jq --arg q "$query" '
             [.[] | select(
                 (.subject | ascii_downcase | contains($q | ascii_downcase)) or
                 (.from.name // "" | ascii_downcase | contains($q | ascii_downcase)) or
@@ -1210,12 +1207,13 @@ _em_find() {
         return 0
     fi
 
-    echo "$json" | jq -r '
-        .[] | [.id, .from.name // .from.addr, .subject, (.date | split("T")[0] // .date)] | @tsv' \
+    print -r -- "$json" | jq -r '
+        .[] | [.id, .from.name // .from.addr // "unknown",
+            (if .subject == "" then "(no subject)" else .subject end), (.date | split(" ")[0] // .date)] | @tsv' \
         | column -t -s $'\t'
 
     local result_count
-    result_count=$(echo "$json" | jq 'length' 2>/dev/null)
+    result_count=$(print -r -- "$json" | jq 'length' 2>/dev/null)
     echo ""
     echo -e "${_C_DIM}${result_count:-0} results${_C_NC}"
 }
@@ -1224,22 +1222,23 @@ _em_preview_message() {
     # Formatted email preview for fzf preview window
     # Args: message_id
     # Output: Colored header block + rendered body (truncated)
-    local msg_id="$1"
+    local msg_id="$1" folder="${FLOW_EMAIL_FOLDER:-INBOX}"
     [[ -z "$msg_id" ]] && return 1
 
     # Fetch envelope metadata (JSON)
-    local envelope
+    local json envelope
     _em_validate_msg_id "$msg_id" || return 1
-    envelope=$(_em_hml_list "$folder" 100 2>/dev/null \
+    json=$(_em_hml_list "$folder" 100 2>&1) || { print -r -- "$json"; return 1 }
+    envelope=$(print -r -- "$json" \
         | jq -r --argjson id "$msg_id" '.[] | select(.id == $id)' 2>/dev/null)
 
     # Extract fields from envelope
     local from_name from_addr subject edate flags
-    from_name=$(echo "$envelope" | jq -r '.from.name // empty' 2>/dev/null)
-    from_addr=$(echo "$envelope" | jq -r '.from.addr // empty' 2>/dev/null)
-    subject=$(echo "$envelope" | jq -r '.subject // "(no subject)"' 2>/dev/null)
-    edate=$(echo "$envelope" | jq -r '.date // empty' 2>/dev/null)
-    flags=$(echo "$envelope" | jq -r '.flags // [] | join(", ")' 2>/dev/null)
+    from_name=$(print -r -- "$envelope" | jq -r '.from.name // empty' 2>/dev/null)
+    from_addr=$(print -r -- "$envelope" | jq -r '.from.addr // empty' 2>/dev/null)
+    subject=$(print -r -- "$envelope" | jq -r '.subject // "(no subject)"' 2>/dev/null)
+    edate=$(print -r -- "$envelope" | jq -r '.date // empty' 2>/dev/null)
+    flags=$(print -r -- "$envelope" | jq -r '.flags // [] | join(", ")' 2>/dev/null)
 
     local from_display="${from_name:-$from_addr}"
     [[ -n "$from_name" && -n "$from_addr" ]] && from_display="$from_name <$from_addr>"
@@ -1251,7 +1250,7 @@ _em_preview_message() {
     [[ "$flags" == *"Answered"* ]] && badges="${badges}[REPLIED] "
 
     # Format date (show date portion)
-    local date_display="${edate%%T*}"
+    local date_display="${edate%% *}"
 
     # Print formatted header
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
@@ -1268,9 +1267,9 @@ _em_preview_message() {
 
     # Fetch and render body (truncated for preview)
     local body
-    body=$(_em_hml_read "$msg_id" text 2>/dev/null | head -60)
+    body=$(_em_hml_read "$msg_id" text "$folder" | head -60)
     if [[ -n "$body" ]]; then
-        echo "$body"
+        print -r -- "$body"
     else
         echo "  (no content)"
     fi
@@ -1278,7 +1277,7 @@ _em_preview_message() {
 
 _em_pick() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
     if ! command -v fzf &>/dev/null; then
         _flow_log_error "fzf required for email picker"
         echo "Install: ${_C_CYAN}brew install fzf${_C_NC}"
@@ -1290,12 +1289,14 @@ _em_pick() {
         return 1
     fi
 
-    local folder="${1:-$FLOW_EMAIL_FOLDER}"
+    local folder="${1:-${FLOW_EMAIL_FOLDER:-INBOX}}"
+    # IDs belong to one folder, so every action below has to use this one
+    local FLOW_EMAIL_FOLDER="$folder"
 
     # [1] Pre-fetch envelopes once (reused for list + preview)
     local cache_file
     cache_file=$(mktemp "${TMPDIR:-/tmp}/em-pick-XXXXXX.json")
-    _em_hml_list "$folder" 50 > "$cache_file" 2>/dev/null
+    _em_hml_list "$folder" 50 > "$cache_file"
 
     if [[ ! -s "$cache_file" ]]; then
         _flow_log_error "Could not fetch emails"
@@ -1323,47 +1324,48 @@ id="\$1"
 # ── Header (from cached envelope JSON) ──
 env=\$(jq -r ".[] | select(.id == (\$id | tonumber))" "$cache_file" 2>/dev/null)
 if [ -n "\$env" ]; then
-  subj=\$(echo "\$env" | jq -r '.subject // "(no subject)"')
-  from=\$(echo "\$env" | jq -r '.from.name // .from.addr // "unknown"')
-  dt=\$(echo "\$env" | jq -r '.date // ""' | cut -dT -f1)
+  subj=\$(printf '%s\n' "\$env" | jq -r '.subject // "(no subject)"')
+  from=\$(printf '%s\n' "\$env" | jq -r '.from.name // .from.addr // "unknown"')
+  dt=\$(printf '%s\n' "\$env" | jq -r '.date // ""' | cut -d' ' -f1)
   printf '\033[1m  %s\033[0m\n' "\$subj"
   printf '\033[2m  From: %s  •  %s\033[0m\n' "\$from" "\$dt"
   printf '\033[2m  ─────────────────────────────────────────────────\033[0m\n'
   echo ''
 fi
 
-# ── Body: fast plain text via bat, HTML export only as last resort ──
-# --preview avoids marking email as read; --no-headers avoids duplication
-body=\$(himalaya message read --no-headers --preview "\$id" 2>/dev/null)
-if [ -n "\$body" ]; then
-  # Strip noise: CID image refs, Safe Links, MIME markers, angle-bracket URLs
-  body=\$(echo "\$body" | sed \\
-    -e 's/\[cid:[^]]*\]//g' \\
-    -e 's|(https://nam[0-9]*\.safelinks\.protection\.outlook\.com[^)]*)||g' \\
-    -e '/<#part/d' \\
-    -e '/<#\/part>/d' \\
-    -e 's/<http[^>]*>//g' \\
-    -e 's/(mailto:[^)]*)//g' \\
-  )
-  if command -v bat >/dev/null 2>&1; then
-    echo "\$body" | bat --style=plain --color=always --paging=never --language=Email --terminal-width=72 2>/dev/null | head -80
-  else
-    echo "\$body" | head -80
-  fi
-else
-  # No plain text — try HTML export as last resort
+# ── Body: plain text, or the HTML part when there is none ──
+# Without --seen, reading leaves the email unread
+msg=\$(himalaya message read -m ${(qq)folder} --json -- "\$id")
+if ! printf '%s\n' "\$msg" | jq -e 'has("text_body") or has("text")' >/dev/null 2>&1; then
+  printf '  Could not read this email\n'
+  printf '%s\n' "\$msg" | jq -r '.error // empty' 2>/dev/null || printf '%s\n' "\$msg"
+  exit 1
+fi
+body=\$(printf '%s\n' "\$msg" | jq -r '${_EM_HML_JQ_MESSAGE} text')
+if [ -z "\$(printf '%s' "\$body" | command tr -d '[:space:]')" ]; then
   if command -v w3m >/dev/null 2>&1; then
-    tmpdir=\$(mktemp -d "\${TMPDIR:-/tmp}/em-prev-XXXXXX")
-    himalaya message export -d "\$tmpdir" "\$id" >/dev/null 2>&1
-    if [ -f "\$tmpdir/index.html" ]; then
-      w3m -dump -T text/html -cols 72 "\$tmpdir/index.html" 2>/dev/null | head -80
-    else
-      echo "  (no content)"
-    fi
-    rm -rf "\$tmpdir"
+    body=\$(printf '%s\n' "\$msg" | jq -r '${_EM_HML_JQ_MESSAGE} html' | w3m -dump -T text/html -I UTF-8 -O UTF-8 -cols 72)
   else
-    echo "  (no content)"
+    body=\$(printf '%s\n' "\$msg" | jq -r '${_EM_HML_JQ_MESSAGE} html | strip')
   fi
+fi
+if [ -z "\$(printf '%s' "\$body" | command tr -d '[:space:]')" ]; then
+  printf '  (no content)\n'
+  exit 0
+fi
+# Strip noise: CID image refs, Safe Links, MIME markers, angle-bracket URLs
+body=\$(printf '%s\n' "\$body" | sed \\
+  -e 's/\[cid:[^]]*\]//g' \\
+  -e 's|(https://nam[0-9]*\.safelinks\.protection\.outlook\.com[^)]*)||g' \\
+  -e '/<#part/d' \\
+  -e '/<#\/part>/d' \\
+  -e 's/<http[^>]*>//g' \\
+  -e 's/(mailto:[^)]*)//g' \\
+)
+if command -v bat >/dev/null 2>&1; then
+  printf '%s\n' "\$body" | bat --style=plain --color=always --paging=never --language=Email --terminal-width=72 2>/dev/null | head -80
+else
+  printf '%s\n' "\$body" | head -80
 fi
 PREVIEW_EOF
     chmod +x "$preview_script"
@@ -1407,7 +1409,7 @@ PREVIEW_EOF
 
     # Extract action prefix and IDs
     local action="" first_line
-    first_line=$(echo "$selected" | head -1)
+    first_line=$(print -r -- "$selected" | head -1)
 
     if [[ "$first_line" == *:* && "$first_line" =~ ^[A-Z]+: ]]; then
         # Action keybind: PREFIX:id1\nPREFIX:id2... or PREFIX:id1 id2...
@@ -1463,10 +1465,15 @@ PREVIEW_EOF
             ;;
         ARCHIVE)
             local arc_id
+            local -i arc_done=0
             for arc_id in "${pick_ids[@]}"; do
-                _em_hml_flags add "$arc_id" Seen
+                _em_hml_flags add "$arc_id" Seen && (( ++arc_done ))
             done
-            _flow_log_success "Archived ${#pick_ids[@]} email(s) (marked read)"
+            (( arc_done )) && _flow_log_success "Archived ${arc_done} email(s) (marked read)"
+            if (( arc_done < ${#pick_ids[@]} )); then
+                _flow_log_error "Could not mark $(( ${#pick_ids[@]} - arc_done )) email(s) as read"
+                return 1
+            fi
             ;;
         DELETE)
             _em_delete "${pick_ids[@]}"
@@ -1496,10 +1503,20 @@ PREVIEW_EOF
             # Need target folder — use fzf picker
             if command -v fzf &>/dev/null; then
                 local move_target
-                move_target=$(_em_hml_folders 2>/dev/null | fzf --prompt="Move to: ")
+                local folder_list
+                folder_list=$(_em_hml_folders)
+                if [[ -z "$folder_list" ]]; then
+                    _flow_log_error "Could not list folders"
+                    return 1
+                fi
+                move_target=$(print -r -- "$folder_list" | fzf --prompt="Move to: ")
                 if [[ -n "$move_target" ]]; then
-                    _em_hml_move "${FLOW_EMAIL_FOLDER:-INBOX}" "$move_target" "${pick_ids[@]}"
-                    _flow_log_success "Moved ${#pick_ids[@]} email(s) to $move_target"
+                    if _em_hml_move "${FLOW_EMAIL_FOLDER:-INBOX}" "$move_target" "${pick_ids[@]}"; then
+                        _flow_log_success "Moved ${#pick_ids[@]} email(s) to $move_target"
+                    else
+                        _flow_log_error "Move failed"
+                        return 1
+                    fi
                 fi
             else
                 _flow_log_error "fzf required for folder selection"
@@ -1514,7 +1531,7 @@ PREVIEW_EOF
 
 _em_classify() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
     local msg_id="$1"
     if [[ -z "$msg_id" ]]; then
         _flow_log_error "Email ID required"
@@ -1542,7 +1559,7 @@ _em_classify() {
 
 _em_summarize() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
     local msg_id="$1"
     if [[ -z "$msg_id" ]]; then
         _flow_log_error "Email ID required"
@@ -1569,7 +1586,7 @@ _em_summarize() {
 
 _em_catch() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
     local msg_id="$1"
 
     if [[ -z "$msg_id" ]]; then
@@ -1580,7 +1597,7 @@ _em_catch() {
 
     # Get email content
     local content
-    content=$(_em_hml_read "$msg_id" plain 2>/dev/null)
+    content=$(_em_hml_read "$msg_id" plain)
     if [[ -z "$content" ]]; then
         _flow_log_error "Could not read email $msg_id"
         return 1
@@ -1597,7 +1614,7 @@ _em_catch() {
     if [[ -z "$summary" ]]; then
         if command -v jq &>/dev/null; then
             _em_validate_msg_id "$msg_id" || return 1
-            summary=$(_em_hml_list "${FLOW_EMAIL_FOLDER:-INBOX}" 100 2>/dev/null \
+            summary=$(_em_hml_list "${FLOW_EMAIL_FOLDER:-INBOX}" 100 \
                 | jq -r --argjson id "$msg_id" '.[] | select(.id == $id) | .subject' 2>/dev/null)
         fi
     fi
@@ -1624,7 +1641,7 @@ _em_catch() {
 
 _em_delete() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_delete_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
 
     local purge=false pick=false folder="" query=""
     local -a ids=()
@@ -1633,100 +1650,73 @@ _em_delete() {
         case "$1" in
             --purge)       purge=true; shift ;;
             --pick)        pick=true; shift ;;
-            --folder|-f)   shift; folder="$1"; shift ;;
-            --query|-q)    shift; query="$1"; shift ;;
+            --folder|-f|--query|-q)
+                # An empty value (an unset variable) must not widen the delete
+                if [[ -z "$2" ]]; then
+                    _flow_log_error "$1 needs a value"
+                    return 1
+                fi
+                [[ "$1" == --folder || "$1" == -f ]] && folder="$2" || query="$2"
+                shift 2 ;;
             *)             ids+=("$1"); shift ;;
         esac
     done
 
-    local src_folder="${FLOW_EMAIL_FOLDER:-INBOX}"
-    local trash_folder="${FLOW_EMAIL_TRASH_FOLDER:-Trash}"
+    local msg_id
+    for msg_id in "${ids[@]}"; do
+        _em_validate_msg_id "$msg_id" || return 1
+    done
+    if [[ ${#ids} -gt 0 ]] && [[ -n "$query" || "$pick" == true ]]; then
+        _flow_log_error "Give email IDs, --query or --pick, not two of them"
+        return 1
+    fi
 
-    # Mode: --pick (fzf multi-select)
+    local src_folder="${folder:-${FLOW_EMAIL_FOLDER:-INBOX}}"
+
+    # Purge only what is already in the trash
+    if [[ "$purge" == true ]]; then
+        local trash_folder
+        trash_folder=$(_em_hml_trash_folder) || return $?
+        # Exact match: IDs belong to one folder, and "Trash" may be another one
+        if [[ "$src_folder" != "$trash_folder" ]]; then
+            _flow_log_error "--purge only works on emails in the trash ($trash_folder), not in $src_folder"
+            echo "Move them there first with ${_C_CYAN}em delete${_C_NC}, then: ${_C_CYAN}em delete --folder \"$trash_folder\" --purge${_C_NC}"
+            return 69
+        fi
+    fi
+
+    # Find the emails, unless they were given by ID
+    local json=""
     if [[ "$pick" == true ]]; then
         if ! command -v fzf &>/dev/null; then
             _flow_log_error "fzf required for --pick mode"
             return 1
         fi
-        local cache_file
-        cache_file=$(mktemp "${TMPDIR:-/tmp}/em-delpick-XXXXXX.json")
-        _em_hml_list "$src_folder" 50 > "$cache_file" 2>/dev/null
-        if [[ ! -s "$cache_file" ]]; then
-            _flow_log_error "Could not fetch emails"
-            rm -f "$cache_file"
-            return 1
-        fi
+        json=$(_em_hml_list "$src_folder" 50) || return $?
         local selected
-        selected=$(jq -r '.[] | [.id, (.from.name // .from.addr // "unknown") | .[:20], (.subject // "(no subject)") | .[:50], (.date | split("T")[0])] | @tsv' "$cache_file" \
+        selected=$(print -r -- "$json" \
+            | jq -r '.[] | [.id, (.from.name // .from.addr // "unknown") | tostring | .[:20]] + [(.subject // "(no subject)") | .[:50]] + [.date | split(" ")[0]] | @tsv' \
             | fzf --multi --delimiter='\t' --with-nth='2..' --header="Select emails to delete (Tab=toggle, Enter=confirm)")
-        rm -f "$cache_file"
         [[ -z "$selected" ]] && return 0
-        ids=()
-        while IFS=$'\t' read -r sel_id _rest; do
-            ids+=("$sel_id")
-        done <<< "$selected"
-        [[ ${#ids[@]} -eq 0 ]] && return 0
-    fi
-
-    # Mode: --folder (delete all in folder)
-    if [[ -n "$folder" ]]; then
-        local json count
-        json=$(_em_hml_list "$folder" 500 2>/dev/null)
-        count=$(echo "$json" | jq 'length' 2>/dev/null)
-        if [[ -z "$count" || "$count" -eq 0 ]]; then
-            _flow_log_info "No emails in $folder"
-            return 0
-        fi
-        ids=()
-        local i
-        for (( i=0; i < count; i++ )); do
-            ids+=($(echo "$json" | jq -r ".[$i].id"))
+        local line
+        for line in "${(@f)selected}"; do
+            ids+=("${line%%$'\t'*}")
         done
-        src_folder="$folder"
-        if ! _em_delete_confirm "$count" "$json"; then
+        json=""
+    elif [[ -n "$query" ]]; then
+        json=$(_em_hml_search "$query" "$src_folder") || return $?
+    elif [[ -n "$folder" && ${#ids} -eq 0 ]]; then
+        json=$(_em_hml_list "$src_folder" 500) || return $?
+    fi
+    if [[ -n "$json" ]]; then
+        ids=(${(f)"$(print -r -- "$json" | jq -r '.[].id')"})
+        if [[ ${#ids} -eq 0 ]]; then
+            [[ -n "$query" ]] && _flow_log_info "No emails matching: $query" || _flow_log_info "No emails in $folder"
             return 0
         fi
-        if [[ "$purge" == true ]]; then
-            if ! _em_purge_confirm "$count"; then
-                return 0
-            fi
-            local del_id
-            for del_id in "${ids[@]}"; do
-                _em_hml_flags add "$del_id" Deleted 2>/dev/null
-            done
-            _em_hml_expunge "$folder"
-            _flow_log_success "Permanently purged $count emails from $folder"
-            return 0
-        fi
-        _em_hml_delete "$src_folder" "${ids[@]}"
-        _flow_log_success "Deleted $count emails from $folder (moved to $trash_folder)"
-        return 0
     fi
 
-    # Mode: --query (delete matching search results)
-    if [[ -n "$query" ]]; then
-        local json count
-        json=$(_em_hml_search "$query" "$src_folder" 2>/dev/null)
-        count=$(echo "$json" | jq 'length' 2>/dev/null)
-        if [[ -z "$count" || "$count" -eq 0 ]]; then
-            _flow_log_info "No emails matching: $query"
-            return 0
-        fi
-        ids=()
-        local i
-        for (( i=0; i < count; i++ )); do
-            ids+=($(echo "$json" | jq -r ".[$i].id"))
-        done
-        if ! _em_delete_confirm "$count" "$json"; then
-            return 0
-        fi
-        _em_hml_delete "$src_folder" "${ids[@]}"
-        _flow_log_success "Deleted $count matching emails (moved to $trash_folder)"
-        return 0
-    fi
-
-    # Mode: single/batch by IDs
-    if [[ ${#ids[@]} -eq 0 ]]; then
+    if [[ ${#ids} -eq 0 ]]; then
         _flow_log_error "Email ID required"
         echo "Usage: ${_C_CYAN}em delete <ID> [<ID>...]${_C_NC}"
         echo "       ${_C_CYAN}em delete --folder <FOLDER>${_C_NC}"
@@ -1735,30 +1725,44 @@ _em_delete() {
         return 1
     fi
 
+    local count=${#ids}
     if [[ "$purge" == true ]]; then
-        if ! _em_purge_confirm "${#ids[@]}"; then
+        [[ -n "$json" ]] && _em_delete_subjects "$count" "$json"
+        if ! _em_purge_confirm "$count" "$src_folder"; then
+            _flow_log_info "Cancelled"
             return 0
         fi
-        local del_id
-        for del_id in "${ids[@]}"; do
-            _em_hml_flags add "$del_id" Deleted 2>/dev/null
-        done
-        _em_hml_expunge "$src_folder"
-        _flow_log_success "Permanently purged ${#ids[@]} email(s)"
+        _em_hml_purge "$src_folder" "${ids[@]}" || return $?
+        _flow_log_success "Permanently deleted $count email(s) from $src_folder"
         return 0
     fi
 
-    # Standard delete: confirm then move to Trash
-    local count=${#ids[@]}
-    printf "  Delete $count email(s)? [y/N] "
-    local confirm
-    read -r confirm
-    if [[ "$confirm" =~ ^[Yy]$ ]]; then
-        _em_hml_delete "$src_folder" "${ids[@]}"
-        _flow_log_success "Deleted $count email(s) (moved to $trash_folder)"
+    if [[ -n "$json" ]]; then
+        _em_delete_confirm "$count" "$json" || return 0
     else
-        _flow_log_info "Cancelled"
+        printf "  Delete $count email(s)? [y/N] "
+        local confirm
+        read -r confirm
+        if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
+            _flow_log_info "Cancelled"
+            return 0
+        fi
     fi
+    _em_hml_delete "$src_folder" "${ids[@]}" || return $?
+    _flow_log_success "Deleted $count email(s) (moved to ${FLOW_EMAIL_TRASH_FOLDER:-trash})"
+}
+
+_em_delete_subjects() {
+    # Show the first 5 subjects
+    # Args: count, json_array
+    local count="$1" json="$2" subj
+    local -i i=0
+    print -r -- "$json" | jq -r '.[:5][] | .subject // "" | if . == "" then "(no subject)" else gsub("[[:cntrl:]]"; " ") end' \
+    | while IFS= read -r subj; do
+        print -r -- "    ${(g::)_C_DIM}$(( ++i )). \"${subj:0:60}\"${(g::)_C_NC}"
+    done
+    (( count > 5 )) && echo -e "    ${_C_DIM}... and $((count - 5)) more${_C_NC}"
+    return 0
 }
 
 _em_delete_confirm() {
@@ -1767,15 +1771,7 @@ _em_delete_confirm() {
     local count="$1" json="$2"
     echo ""
     echo -e "  ${_C_BOLD}Delete $count email(s)?${_C_NC}"
-    local i subj
-    local show=$(( count < 5 ? count : 5 ))
-    for (( i=0; i < show; i++ )); do
-        subj=$(echo "$json" | jq -r ".[$i].subject // \"(no subject)\"" 2>/dev/null)
-        echo -e "    ${_C_DIM}$((i+1)). \"${subj:0:60}\"${_C_NC}"
-    done
-    if [[ $count -gt 5 ]]; then
-        echo -e "    ${_C_DIM}... and $((count - 5)) more${_C_NC}"
-    fi
+    _em_delete_subjects "$count" "$json"
     echo ""
     printf "  Confirm delete? [y/N] "
     local response
@@ -1785,10 +1781,10 @@ _em_delete_confirm() {
 
 _em_purge_confirm() {
     # Permanent deletion requires typing full "yes"
-    # Args: count
+    # Args: count, folder
     local count="$1"
     echo ""
-    echo -e "  ${_C_RED}${_C_BOLD}PERMANENT DELETE${_C_NC} — $count email(s) will be irrecoverable"
+    echo -e "  ${_C_RED}${_C_BOLD}PERMANENT DELETE${_C_NC} — $count email(s) in $2 will be irrecoverable"
     printf "  Type 'yes' to confirm: "
     local response
     read -r response
@@ -1803,17 +1799,17 @@ ${_C_CYAN}em delete <ID> [<ID>...]${_C_NC}       Move email(s) to Trash
 ${_C_CYAN}em delete --folder <FOLDER>${_C_NC}    Delete all in folder (confirms)
 ${_C_CYAN}em delete --query \"<SEARCH>\"${_C_NC}  Delete matching emails (confirms)
 ${_C_CYAN}em delete --pick${_C_NC}               Interactive fzf multi-select
-${_C_CYAN}em delete --purge <ID>${_C_NC}         ${_C_RED}PERMANENT${_C_NC} delete (requires 'yes')
-${_C_CYAN}em delete --folder X --purge${_C_NC}   ${_C_RED}PERMANENT${_C_NC} delete all in folder
+${_C_CYAN}em delete --folder <TRASH> --purge [<ID>...]${_C_NC}
+                                Erase for good, only from the trash folder
 
 ${_C_DIM}Aliases: em del, em rm${_C_NC}
-${_C_DIM}Safety: All deletes confirm [y/N]. --purge requires typing 'yes'.${_C_NC}
+${_C_DIM}Safety: All deletes confirm [y/N]; --purge asks you to type 'yes'.${_C_NC}
 "
 }
 
 _em_move() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_move_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
 
     local src_folder="${FLOW_EMAIL_FOLDER:-INBOX}" pick=false recent=false target=""
     local -a ids=()
@@ -1848,12 +1844,12 @@ _em_move() {
             return 1
         fi
         local folder_list
-        folder_list=$(_em_hml_folders 2>/dev/null)
+        folder_list=$(_em_hml_folders)
         if [[ -z "$folder_list" ]]; then
             _flow_log_error "Could not list folders"
             return 1
         fi
-        target=$(echo "$folder_list" | fzf --prompt="Move to: " --header="Select target folder")
+        target=$(print -r -- "$folder_list" | fzf --prompt="Move to: " --header="Select target folder")
         [[ -z "$target" ]] && return 0
     fi
 
@@ -1899,15 +1895,52 @@ _em_move() {
         return 1
     fi
 
-    _em_hml_move "$src_folder" "$target" "${ids[@]}"
-    if [[ $? -eq 0 ]]; then
-        _flow_log_success "Moved ${#ids[@]} email(s) to $target"
-        _em_undo_record "move" "$src_folder" "$target" "${ids[*]}"
-        _em_recent_folders_add "$target"
-    else
+    # A moved email gets a new ID, so em undo looks it up by its Message-ID
+    local message_ids
+    message_ids=$(_em_message_ids "$src_folder" "${ids[@]}")
+
+    local rc
+    _em_hml_move "$src_folder" "$target" "${ids[@]}"; rc=$?
+    if (( rc != 0 && rc != 3 )); then
         _flow_log_error "Move failed"
         return 1
     fi
+    # After a partial move (3) too: em undo must not reverse an older action
+    _em_undo_record "move" "$src_folder" "$target" "$message_ids"
+    _em_recent_folders_add "$target"
+    (( rc == 0 )) || return 1
+    _flow_log_success "Moved ${#ids[@]} email(s) to $target"
+}
+
+_em_message_ids() {
+    # Args: folder, IDs...
+    # Returns: the emails' Message-IDs, space-separated; nothing unless every
+    #          one was found among the folder's last 100
+    local folder="$1" json; shift
+    json=$(_em_hml_list "$folder" 100) || return $?
+    print -r -- "$json" | jq -r '
+        [.[] | select((.id | tostring) as $id | $ARGS.positional | index($id)) | .message_id // empty | select(test("\\s") | not)]
+        | if length == ($ARGS.positional | unique | length) then join(" ") else "" end' --args "$@"
+}
+
+_em_undo_move() {
+    # Args: source folder, target folder, Message-IDs...
+    local src="$1" dst="$2" json; shift 2
+    if [[ $# -eq 0 ]]; then
+        _flow_log_error "Cannot tell which emails in $dst were moved"
+        echo "Move them back by ID: ${_C_CYAN}em move --from \"$dst\" \"$src\" <ID>${_C_NC}"
+        return 1
+    fi
+    json=$(_em_hml_list "$dst" 100) || return $?
+    local -a ids
+    ids=(${(f)"$(print -r -- "$json" | jq -r '
+        . as $all | $ARGS.positional[] as $m | [$all[] | select(.message_id == $m) | .id] | max // empty' --args "$@")"})
+    if [[ ${#ids} -ne $# ]]; then
+        _flow_log_error "Found ${#ids} of the $# moved email(s) in $dst; nothing was moved back"
+        return 1
+    fi
+    _em_hml_move "$dst" "$src" "${ids[@]}" || return $?
+    _flow_log_success "Undid move: ${#ids} email(s) back to ${src}"
 }
 
 _em_move_help() {
@@ -1927,7 +1960,7 @@ ${_C_DIM}Undo the last move with: em undo${_C_NC}
 
 _em_restore() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_restore_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
 
     local target="INBOX"
     local -a ids=()
@@ -1945,9 +1978,9 @@ _em_restore() {
         return 1
     fi
 
-    local trash_folder="${FLOW_EMAIL_TRASH_FOLDER:-Trash}"
-    _em_hml_move "$trash_folder" "$target" "${ids[@]}"
-    if [[ $? -eq 0 ]]; then
+    local trash_folder
+    trash_folder=$(_em_hml_trash_folder) || return $?
+    if _em_hml_move "$trash_folder" "$target" "${ids[@]}"; then
         _flow_log_success "Restored ${#ids[@]} email(s) to $target"
     else
         _flow_log_error "Restore failed"
@@ -1962,7 +1995,7 @@ ${_C_BOLD}em restore${_C_NC} — Restore emails from Trash
 ${_C_CYAN}em restore <ID> [<ID>...]${_C_NC}         Move from Trash to INBOX
 ${_C_CYAN}em restore <ID> --to <FOLDER>${_C_NC}     Move from Trash to specific folder
 
-${_C_DIM}Source: \$FLOW_EMAIL_TRASH_FOLDER (${FLOW_EMAIL_TRASH_FOLDER:-Trash})${_C_NC}
+${_C_DIM}Source: \$FLOW_EMAIL_TRASH_FOLDER (${FLOW_EMAIL_TRASH_FOLDER:-not set: the account's trash folder})${_C_NC}
 "
 }
 
@@ -1972,36 +2005,58 @@ ${_C_DIM}Source: \$FLOW_EMAIL_TRASH_FOLDER (${FLOW_EMAIL_TRASH_FOLDER:-Trash})${
 
 _em_flag() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
     if [[ $# -eq 0 ]]; then
         _flow_log_error "Email ID required"
         echo "Usage: ${_C_CYAN}em flag <ID> [<ID>...]${_C_NC}"
         return 1
     fi
 
+    local -a flag_done flag_failed
+    _em_flag_each add "$@"
     local msg_id
-    for msg_id in "$@"; do
-        _em_hml_flags add "$msg_id" Flagged
+    for msg_id in "${flag_done[@]}"; do
         _flow_log_success "Flagged email #$msg_id"
     done
-    _em_undo_record "flag" "$*"
+    [[ ${#flag_done} -gt 0 ]] && _em_undo_record "flag" "${flag_done[*]}"
+    [[ ${#flag_failed} -eq 0 ]] && return 0
+    _flow_log_error "Could not flag: ${flag_failed[*]}"
+    return 1
+}
+
+_em_flag_each() {
+    # Add or remove the Flagged flag, one email at a time
+    # Args: add|remove, IDs...
+    # Sets: flag_done and flag_failed, which the caller declares
+    local action="$1" msg_id; shift
+    for msg_id in "$@"; do
+        if _em_hml_flags "$action" "$msg_id" Flagged; then
+            flag_done+=("$msg_id")
+        else
+            flag_failed+=("$msg_id")
+        fi
+    done
 }
 
 _em_unflag() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
     if [[ $# -eq 0 ]]; then
         _flow_log_error "Email ID required"
         echo "Usage: ${_C_CYAN}em unflag <ID> [<ID>...]${_C_NC}"
         return 1
     fi
 
+    local -a flag_done flag_failed
+    _em_flag_each remove "$@"
     local msg_id
-    for msg_id in "$@"; do
-        _em_hml_flags remove "$msg_id" Flagged
+    for msg_id in "${flag_done[@]}"; do
         _flow_log_success "Unflagged email #$msg_id"
     done
-    _em_undo_record "unflag" "$*"
+    [[ ${#flag_done} -gt 0 ]] && _em_undo_record "unflag" "${flag_done[*]}"
+    [[ ${#flag_failed} -eq 0 ]] && return 0
+    _flow_log_error "Could not unflag: ${flag_failed[*]}"
+    return 1
 }
 
 # ═══════════════════════════════════════════════════════════════════
@@ -2010,7 +2065,7 @@ _em_unflag() {
 
 _em_undo() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_undo_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
 
     local raw
     raw=$(_em_undo_get)
@@ -2022,37 +2077,28 @@ _em_undo() {
     local -a parts
     parts=("${(@s:|:)raw}")
     local action="${parts[1]}"
+    local -a flag_done flag_failed
 
     case "$action" in
         star)
             local ids="${parts[2]}"
-            _em_star ${=ids} >/dev/null
-            _flow_log_success "Undid star toggle: ${ids}"
+            _em_star_toggle ${=ids} >/dev/null || return $?
+            [[ ${#flag_done} -gt 0 ]] && _flow_log_success "Undid star toggle: ${flag_done[*]}"
             ;;
         flag)
             local ids="${parts[2]}"
-            local id
-            for id in ${=ids}; do
-                _em_hml_flags remove "$id" Flagged
-            done
-            _flow_log_success "Undid flag: unflagged ${ids}"
+            _em_flag_each remove ${=ids}
+            [[ ${#flag_done} -gt 0 ]] && _flow_log_success "Undid flag: unflagged ${flag_done[*]}"
             ;;
         unflag)
             local ids="${parts[2]}"
-            local id
-            for id in ${=ids}; do
-                _em_hml_flags add "$id" Flagged
-            done
-            _flow_log_success "Undid unflag: re-flagged ${ids}"
+            _em_flag_each add ${=ids}
+            [[ ${#flag_done} -gt 0 ]] && _flow_log_success "Undid unflag: re-flagged ${flag_done[*]}"
             ;;
         move)
-            local src="${parts[2]}" dst="${parts[3]}" ids="${parts[4]}"
-            if _em_hml_move "$dst" "$src" ${=ids}; then
-                _flow_log_success "Undid move: ${ids} back to ${src}"
-            else
-                _flow_log_error "Undo move failed"
-                return 1
-            fi
+            # A Message-ID may contain the separator
+            local message_ids="${(j:|:)parts[4,-1]}"
+            _em_undo_move "${parts[2]}" "${parts[3]}" ${=message_ids} || return $?
             ;;
         *)
             _flow_log_error "Unrecognized undo state: $action"
@@ -2060,6 +2106,12 @@ _em_undo() {
             ;;
     esac
 
+    # Keep what is left, so em undo can be run again
+    if [[ ${#flag_failed} -gt 0 ]]; then
+        _em_undo_record "$action" "${flag_failed[*]}"
+        _flow_log_error "Could not undo: ${flag_failed[*]}"
+        return 1
+    fi
     _em_undo_clear
 }
 
@@ -2079,7 +2131,7 @@ ${_C_DIM}One-step only — no multi-level undo stack. Undo window: 1 hour.${_C_N
 
 _em_todo() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
     if [[ $# -eq 0 ]]; then
         _flow_log_error "Email ID required"
         echo "Usage: ${_C_CYAN}em todo <ID> [<ID>...]${_C_NC}"
@@ -2089,7 +2141,7 @@ _em_todo() {
     local msg_id
     for msg_id in "$@"; do
         local content
-        content=$(_em_hml_read "$msg_id" plain 2>/dev/null)
+        content=$(_em_hml_read "$msg_id" plain)
         if [[ -z "$content" ]]; then
             _flow_log_error "Could not read email #$msg_id"
             continue
@@ -2107,7 +2159,7 @@ _em_todo() {
             local subj=""
             if command -v jq &>/dev/null; then
                 _em_validate_msg_id "$msg_id" || continue
-                subj=$(_em_hml_list "${FLOW_EMAIL_FOLDER:-INBOX}" 100 2>/dev/null \
+                subj=$(_em_hml_list "${FLOW_EMAIL_FOLDER:-INBOX}" 100 \
                     | jq -r --argjson id "$msg_id" '.[] | select(.id == $id) | .subject' 2>/dev/null)
             fi
             if [[ -n "$subj" ]]; then
@@ -2152,7 +2204,7 @@ _em_todo() {
 
 _em_event() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
     if [[ $# -eq 0 ]]; then
         _flow_log_error "Email ID required"
         echo "Usage: ${_C_CYAN}em event <ID> [<ID>...]${_C_NC}"
@@ -2162,7 +2214,7 @@ _em_event() {
     local msg_id
     for msg_id in "$@"; do
         local content
-        content=$(_em_hml_read "$msg_id" plain 2>/dev/null)
+        content=$(_em_hml_read "$msg_id" plain)
         if [[ -z "$content" ]]; then
             _flow_log_error "Could not read email #$msg_id"
             continue
@@ -2182,7 +2234,7 @@ _em_event() {
 
         # Parse events JSON
         local event_count
-        event_count=$(echo "$result" | jq '.events | length' 2>/dev/null)
+        event_count=$(print -r -- "$result" | jq '.events | length' 2>/dev/null)
         if [[ -z "$event_count" || "$event_count" -eq 0 ]]; then
             _flow_log_info "No events found in email #$msg_id"
             continue
@@ -2192,12 +2244,12 @@ _em_event() {
         echo -e "  ${_C_BOLD}Events from email #$msg_id:${_C_NC}"
         local i title edate etime duration location etype
         for (( i=0; i < event_count; i++ )); do
-            title=$(echo "$result" | jq -r ".events[$i].title // \"(untitled)\"" 2>/dev/null)
-            edate=$(echo "$result" | jq -r ".events[$i].date // \"TBD\"" 2>/dev/null)
-            etime=$(echo "$result" | jq -r ".events[$i].time // \"\"" 2>/dev/null)
-            duration=$(echo "$result" | jq -r ".events[$i].duration_minutes // \"\"" 2>/dev/null)
-            location=$(echo "$result" | jq -r ".events[$i].location // \"\"" 2>/dev/null)
-            etype=$(echo "$result" | jq -r ".events[$i].type // \"event\"" 2>/dev/null)
+            title=$(print -r -- "$result" | jq -r ".events[$i].title // \"(untitled)\"" 2>/dev/null)
+            edate=$(print -r -- "$result" | jq -r ".events[$i].date // \"TBD\"" 2>/dev/null)
+            etime=$(print -r -- "$result" | jq -r ".events[$i].time // \"\"" 2>/dev/null)
+            duration=$(print -r -- "$result" | jq -r ".events[$i].duration_minutes // \"\"" 2>/dev/null)
+            location=$(print -r -- "$result" | jq -r ".events[$i].location // \"\"" 2>/dev/null)
+            etype=$(print -r -- "$result" | jq -r ".events[$i].type // \"event\"" 2>/dev/null)
 
             echo -e "    ${_C_CYAN}$((i+1)).${_C_NC} ${_C_BOLD}$title${_C_NC}"
             echo -e "       ${_C_DIM}Date: $edate${etime:+  Time: $etime}${duration:+  ($duration min)}${_C_NC}"
@@ -2218,11 +2270,11 @@ _em_event() {
             read -r response
             if [[ "$response" =~ ^[Yy]$ ]]; then
                 for (( i=0; i < event_count; i++ )); do
-                    title=$(echo "$result" | jq -r ".events[$i].title // \"(untitled)\"" 2>/dev/null)
-                    edate=$(echo "$result" | jq -r ".events[$i].date // \"\"" 2>/dev/null)
-                    etime=$(echo "$result" | jq -r ".events[$i].time // \"09:00\"" 2>/dev/null)
-                    duration=$(echo "$result" | jq -r ".events[$i].duration_minutes // 60" 2>/dev/null)
-                    location=$(echo "$result" | jq -r ".events[$i].location // \"\"" 2>/dev/null)
+                    title=$(print -r -- "$result" | jq -r ".events[$i].title // \"(untitled)\"" 2>/dev/null)
+                    edate=$(print -r -- "$result" | jq -r ".events[$i].date // \"\"" 2>/dev/null)
+                    etime=$(print -r -- "$result" | jq -r ".events[$i].time // \"09:00\"" 2>/dev/null)
+                    duration=$(print -r -- "$result" | jq -r ".events[$i].duration_minutes // 60" 2>/dev/null)
+                    location=$(print -r -- "$result" | jq -r ".events[$i].location // \"\"" 2>/dev/null)
                     _em_create_calendar_event "$title" "$edate" "$etime" "$duration" "$location"
                 done
                 _flow_log_success "Added to Calendar.app"
@@ -2309,7 +2361,7 @@ _em_respond() {
     # Help check before dependency gate (help should always work)
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_respond_help; return 0; }
 
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
     local count=10
     local folder="$FLOW_EMAIL_FOLDER"
     local dry_run=false
@@ -2334,8 +2386,9 @@ _em_respond() {
     fi
     echo -e "${_C_DIM}$(printf '%.0s━' {1..60})${_C_NC}"
 
-    local messages
-    messages=$(_em_hml_list "$folder" "$count")
+    local messages rc
+    messages=$(_em_hml_list "$folder" "$count"); rc=$?
+    [[ -z "$messages" && $rc -ne 0 ]] && return $rc
     if [[ -z "$messages" || "$messages" == "[]" ]]; then
         _flow_log_info "No messages in $folder"
         return 0
@@ -2344,14 +2397,14 @@ _em_respond() {
     # Collect into arrays (avoids subshell variable loss)
     local -a msg_ids=() msg_subjects=() msg_froms=() msg_tos=()
     local msg_count
-    msg_count=$(echo "$messages" | jq 'length')
+    msg_count=$(print -r -- "$messages" | jq 'length')
 
     local i
     for (( i=0; i < msg_count; i++ )); do
-        msg_ids+=($(echo "$messages" | jq -r ".[$i].id"))
-        msg_subjects+=("$(echo "$messages" | jq -r ".[$i].subject // \"(no subject)\"" | head -c 50)")
-        msg_froms+=("$(echo "$messages" | jq -r ".[$i].from.name // .[$i].from.addr // \"unknown\"" | head -c 25)")
-        msg_tos+=("$(echo "$messages" | jq -r ".[$i].to.addr // empty" 2>/dev/null)")
+        msg_ids+=($(print -r -- "$messages" | jq -r ".[$i].id"))
+        msg_subjects+=("$(print -r -- "$messages" | jq -r ".[$i].subject // \"(no subject)\"" | head -c 50)")
+        msg_froms+=("$(print -r -- "$messages" | jq -r ".[$i].from.name // .[$i].from.addr // \"unknown\"" | head -c 25)")
+        msg_tos+=("$(print -r -- "$messages" | jq -r ".[$i].to.addr // empty" 2>/dev/null)")
     done
 
     local -a actionable_ids=() actionable_cats=()
@@ -2408,7 +2461,7 @@ _em_respond() {
                 continue
             fi
 
-            content=$(_em_hml_read "$mid" plain 2>/dev/null)
+            content=$(_em_hml_read "$mid" plain)
             if [[ -z "$content" ]]; then
                 echo -e "${_C_DIM}(empty)${_C_NC}"
                 continue
@@ -2487,8 +2540,8 @@ _em_respond() {
         fi
 
         # Show original email snippet
-        content=$(_em_hml_read "$mid" plain 2>/dev/null)
-        echo -e "${_C_DIM}$(echo "$content" | head -5)${_C_NC}"
+        content=$(_em_hml_read "$mid" plain)
+        echo -e "${_C_DIM}$(print -r -- "$content" | head -5)${_C_NC}"
         echo -e "${_C_DIM}$(printf '%.0s─' {1..60})${_C_NC}"
 
         if [[ "$review_mode" == "true" ]]; then
@@ -2561,64 +2614,79 @@ ${_C_DIM}Safety: every send requires explicit [y/N] confirmation${_C_NC}
 
 _em_star() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
     if [[ $# -eq 0 ]]; then
         _flow_log_error "Email ID required"
         echo "Usage: ${_C_CYAN}em star <ID> [<ID>...]${_C_NC}"
         return 1
     fi
 
-    local folder="${FLOW_EMAIL_FOLDER:-INBOX}"
+    local -a flag_done flag_failed
+    _em_star_toggle "$@" || return $?
+    [[ ${#flag_done} -gt 0 ]] && _em_undo_record "star" "${flag_done[*]}"
+    [[ ${#flag_failed} -eq 0 ]] && return 0
+    _flow_log_error "Could not change: ${flag_failed[*]}"
+    return 1
+}
+
+_em_star_toggle() {
+    # Star the unstarred and unstar the starred
+    # Args: IDs...
+    # Sets: flag_done and flag_failed, which the caller declares
+    # Returns: non-zero, with nothing changed, if the flags cannot be read
 
     # Fetch the folder's envelope list once so every ID toggles against the
     # same consistent snapshot (mixed starting states -> mixed correct end
     # states, independent of each other).
-    local envelopes
-    envelopes=$(_em_hml_list "$folder" 100 2>/dev/null)
+    local envelopes rc
+    envelopes=$(_em_hml_list "${FLOW_EMAIL_FOLDER:-INBOX}" 100); rc=$?
+    [[ -z "$envelopes" && $rc -ne 0 ]] && return $rc
 
     local msg_id flags
     for msg_id in "$@"; do
-        flags=$(echo "$envelopes" \
+        flags=$(print -r -- "$envelopes" \
             | jq -r --arg id "$msg_id" '.[] | select(.id == ($id | tonumber)) | .flags | join(",")' 2>/dev/null)
 
         if [[ "$flags" == *"Flagged"* ]]; then
-            _em_hml_flags remove "$msg_id" Flagged
+            _em_hml_flags remove "$msg_id" Flagged || { flag_failed+=("$msg_id"); continue }
             echo -e "  ${_C_DIM}☆${_C_NC} Unstarred #${msg_id}"
         else
-            _em_hml_flags add "$msg_id" Flagged
+            _em_hml_flags add "$msg_id" Flagged || { flag_failed+=("$msg_id"); continue }
             echo -e "  ${_C_YELLOW}★${_C_NC} Starred #${msg_id}"
         fi
+        flag_done+=("$msg_id")
     done
-    _em_undo_record "star" "$*"
+    return 0
 }
 
 _em_starred() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
     local folder="${1:-INBOX}"
 
     echo -e "${_C_BOLD}★ Starred emails${_C_NC} ${_C_DIM}(${folder})${_C_NC}"
     echo -e "${_C_DIM}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${_C_NC}"
 
-    local json
-    json=$(_em_hml_list "$folder" 100 2>/dev/null \
-        | jq '[.[] | select(.flags | contains(["Flagged"]))]' 2>/dev/null)
+    local json rc
+    json=$(_em_hml_list "$folder" 100); rc=$?
+    [[ -z "$json" && $rc -ne 0 ]] && return $rc
+    json=$(print -r -- "$json" | jq '[.[] | select(.flags | contains(["Flagged"]))]')
 
     if [[ -z "$json" || "$json" == "[]" || "$json" == "null" ]]; then
         echo -e "  ${_C_DIM}No starred emails${_C_NC}"
         return 0
     fi
 
-    echo "$json" | _em_render_inbox_json
+    print -r -- "$json" | _em_render_inbox_json
 
     local count
-    count=$(echo "$json" | jq 'length' 2>/dev/null)
+    count=$(print -r -- "$json" | jq 'length' 2>/dev/null)
     echo -e "\n  ${_C_DIM}${count:-0} starred${_C_NC}"
 }
 
 _em_thread() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
     local msg_id="$1"
     if [[ -z "$msg_id" ]]; then
         _flow_log_error "Email ID required"
@@ -2638,15 +2706,15 @@ _em_thread() {
 
     # Extract threading headers (unfold RFC 822 continuation lines)
     local unfolded
-    unfolded=$(echo "$headers" | awk '
+    unfolded=$(print -r -- "$headers" | awk '
         /^[^ \t]/ { if (line) print line; line=$0; next }
         /^[ \t]/  { line=line " " substr($0, 2); next }
         END       { if (line) print line }
     ')
     local message_id in_reply_to references
-    message_id=$(echo "$unfolded" | grep -i '^Message-ID:' | head -1 | sed 's/^[^:]*: *//; s/\r$//')
-    in_reply_to=$(echo "$unfolded" | grep -i '^In-Reply-To:' | head -1 | sed 's/^[^:]*: *//; s/\r$//')
-    references=$(echo "$unfolded" | grep -i '^References:' | head -1 | sed 's/^[^:]*: *//; s/\r$//')
+    message_id=$(print -r -- "$unfolded" | grep -i '^Message-ID:' | head -1 | sed 's/^[^:]*: *//; s/\r$//')
+    in_reply_to=$(print -r -- "$unfolded" | grep -i '^In-Reply-To:' | head -1 | sed 's/^[^:]*: *//; s/\r$//')
+    references=$(print -r -- "$unfolded" | grep -i '^References:' | head -1 | sed 's/^[^:]*: *//; s/\r$//')
 
     # Build search set: all Message-IDs from References + current + In-Reply-To
     local -a thread_ids=()
@@ -2674,7 +2742,7 @@ _em_thread() {
     # Fetch all envelopes and match by subject similarity (fallback)
     # Since IMAP search by Message-ID is unreliable, we search by subject
     local subject
-    subject=$(echo "$unfolded" | grep -i '^Subject:' | head -1 | sed 's/^[^:]*: *//; s/\r$//')
+    subject=$(print -r -- "$unfolded" | grep -i '^Subject:' | head -1 | sed 's/^[^:]*: *//; s/\r$//')
     # Strip Re:/Fwd: prefixes for search
     local base_subject="${subject}"
     base_subject="${base_subject#Re: }"
@@ -2682,20 +2750,21 @@ _em_thread() {
     base_subject="${base_subject#Fwd: }"
     base_subject="${base_subject#FW: }"
 
-    local json
-    json=$(_em_hml_search "$base_subject" "$folder" 2>/dev/null)
+    local json rc
+    json=$(_em_hml_search "$base_subject" "$folder")
 
     # Filter search results to match exact subject (IMAP keyword search is broad)
     if [[ -n "$json" && "$json" != "[]" ]]; then
-        json=$(echo "$json" | jq --arg subj "$base_subject" '
+        json=$(print -r -- "$json" | jq --arg subj "$base_subject" '
             [.[] | select(.subject | ascii_downcase | contains($subj | ascii_downcase))]' 2>/dev/null)
     fi
 
     if [[ -z "$json" || "$json" == "[]" ]]; then
         # Fallback: list recent and filter
-        json=$(_em_hml_list "$folder" 100 2>/dev/null \
-            | jq --arg subj "$base_subject" '
-                [.[] | select(.subject | ascii_downcase | contains($subj | ascii_downcase))]' 2>/dev/null)
+        json=$(_em_hml_list "$folder" 100); rc=$?
+        [[ -z "$json" && $rc -ne 0 ]] && return $rc
+        json=$(print -r -- "$json" | jq --arg subj "$base_subject" '
+            [.[] | select(.subject | ascii_downcase | contains($subj | ascii_downcase))]')
     fi
 
     if [[ -z "$json" || "$json" == "[]" ]]; then
@@ -2704,7 +2773,7 @@ _em_thread() {
     fi
 
     # Display thread as chronological list with current message highlighted
-    echo "$json" | jq -r '
+    print -r -- "$json" | jq -r '
         sort_by(.date) | .[] |
         [.id, .from.name // .from.addr // "unknown", .subject // "(no subject)", (.date | split(" ")[0] // .date)] | join("|")' \
     | while IFS='|' read -r tid tfrom tsubj tdate; do
@@ -2718,13 +2787,13 @@ _em_thread() {
     done
 
     local thread_count
-    thread_count=$(echo "$json" | jq 'length' 2>/dev/null)
+    thread_count=$(print -r -- "$json" | jq 'length' 2>/dev/null)
     echo -e "\n  ${_C_DIM}${thread_count:-0} messages in thread${_C_NC}"
 }
 
 _em_snooze() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
     local msg_id="$1" time_spec="$2"
 
     if [[ -z "$msg_id" ]]; then
@@ -2754,10 +2823,12 @@ _em_snooze() {
     wake_display=$(date -r "$wake_epoch" "+%Y-%m-%d %H:%M" 2>/dev/null)
 
     # Get subject for display
-    local subject
     _em_validate_msg_id "$msg_id" || return 1
-    subject=$(_em_hml_list "$folder" 100 2>/dev/null \
-        | jq -r --argjson id "$msg_id" '.[] | select(.id == $id) | .subject // "(no subject)"' 2>/dev/null)
+    local json subject
+    json=$(_em_hml_list "$folder" 100) || return $?
+    subject=$(print -r -- "$json" | jq -r --argjson id "$msg_id" '.[] | select(.id == $id) | .subject // "(no subject)"')
+
+    _em_snooze_move "$folder" "$msg_id" || { _flow_log_error "Email #${msg_id} was not snoozed"; return 1; }
 
     # Ensure snooze directory exists
     local snooze_dir="${HOME}/.flow/email-snooze"
@@ -2784,11 +2855,8 @@ _em_snooze() {
        "$pending_file" > "$tmp_file" && mv "$tmp_file" "$pending_file"
     trap - INT TERM
 
-    # Move to Snoozed folder (best effort — folder may not exist)
-    _em_hml_move "$msg_id" "Snoozed" "$folder" 2>/dev/null
-
     echo -e "  ${_C_MAGENTA}💤${_C_NC} Snoozed #${msg_id} until ${_C_CYAN}${wake_display}${_C_NC}"
-    [[ -n "$subject" ]] && echo -e "  ${_C_DIM}${subject}${_C_NC}"
+    [[ -n "$subject" ]] && print -r -- "  ${(g::)_C_DIM}${subject}${(g::)_C_NC}"
 
     # Schedule notification (if terminal-notifier available)
     if command -v terminal-notifier &>/dev/null; then
@@ -2800,10 +2868,23 @@ _em_snooze() {
             (sleep "$delay" && terminal-notifier \
                 -title "Snoozed Email" \
                 -message "${safe_subject:-Email #${msg_id}}" \
-                -sound default) &>/dev/null &
-            disown
+                -sound default) &>/dev/null &!
         fi
     fi
+}
+
+_em_snooze_move() {
+    # Move an email to the Snoozed folder, creating the folder if it is missing
+    # Args: folder, message_id
+    local folder="$1" msg_id="$2" problem folders
+    problem=$(_em_hml_move "$folder" "Snoozed" "$msg_id" 2>&1) && return 0
+    if folders=$(_em_hml_folders 2>/dev/null) && [[ -z "${(M)${(@f)folders}:#Snoozed}" ]]; then
+        _em_hml_folder_create "Snoozed" || return $?
+        _em_hml_move "$folder" "Snoozed" "$msg_id"
+        return $?
+    fi
+    print -r -- "$problem" >&2
+    return 1
 }
 
 _em_snoozed() {
@@ -2846,7 +2927,7 @@ _em_snoozed() {
 
 _em_digest() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
     local period="today" count=50
     local folder="${FLOW_EMAIL_FOLDER:-INBOX}"
 
@@ -2863,8 +2944,9 @@ _em_digest() {
     echo -e "${_C_DIM}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${_C_NC}"
 
     # Fetch emails
-    local json
-    json=$(_em_hml_list "$folder" "$count" 2>/dev/null)
+    local json rc
+    json=$(_em_hml_list "$folder" "$count"); rc=$?
+    [[ -z "$json" && $rc -ne 0 ]] && return $rc
 
     if [[ -z "$json" || "$json" == "[]" ]]; then
         echo -e "  ${_C_DIM}No emails in ${folder}${_C_NC}"
@@ -2877,15 +2959,15 @@ _em_digest() {
     week_ago_str=$(date -v-7d "+%Y-%m-%d" 2>/dev/null)
 
     if [[ "$period" == "today" ]]; then
-        json=$(echo "$json" | jq --arg today "$today_str" \
+        json=$(print -r -- "$json" | jq --arg today "$today_str" \
             '[.[] | select(.date | split(" ")[0] == $today)]' 2>/dev/null)
     elif [[ "$period" == "week" ]]; then
-        json=$(echo "$json" | jq --arg since "$week_ago_str" \
+        json=$(print -r -- "$json" | jq --arg since "$week_ago_str" \
             '[.[] | select(.date | split(" ")[0] >= $since)]' 2>/dev/null)
     fi
 
     local total
-    total=$(echo "$json" | jq 'length' 2>/dev/null)
+    total=$(print -r -- "$json" | jq 'length' 2>/dev/null)
 
     if [[ -z "$total" || "$total" == "0" ]]; then
         echo -e "  ${_C_GREEN}No emails ${period}${_C_NC}"
@@ -2896,7 +2978,7 @@ _em_digest() {
     if [[ "${FLOW_EMAIL_AI:-claude}" != "none" ]]; then
         # Build a summary of all emails for batch classification
         local email_list
-        email_list=$(echo "$json" | jq -r '.[] | "#\(.id) | \(.from.name // .from.addr) | \(.subject // "(no subject)")"')
+        email_list=$(print -r -- "$json" | jq -r '.[] | "#\(.id) | \(.from.name // .from.addr) | \(.subject // "(no subject)")"')
 
         local ai_result
         ai_result=$(_em_ai_query "classify" \
@@ -2914,7 +2996,7 @@ If a category is empty, omit it." \
 
         if [[ -n "$ai_result" ]]; then
             echo ""
-            echo "$ai_result" | while IFS= read -r line; do
+            print -r -- "$ai_result" | while IFS= read -r line; do
                 case "$line" in
                     ACTION*)    echo -e "${_C_RED}${_C_BOLD}${line}${_C_NC}" ;;
                     FYI*)       echo -e "${_C_YELLOW}${_C_BOLD}${line}${_C_NC}" ;;
@@ -2932,24 +3014,24 @@ If a category is empty, omit it." \
 
     # Fallback: simple unread/read grouping (no AI)
     local unread_json read_json
-    unread_json=$(echo "$json" | jq '[.[] | select(.flags | contains(["Seen"]) | not)]' 2>/dev/null)
-    read_json=$(echo "$json" | jq '[.[] | select(.flags | contains(["Seen"]))]' 2>/dev/null)
+    unread_json=$(print -r -- "$json" | jq '[.[] | select(.flags | contains(["Seen"]) | not)]' 2>/dev/null)
+    read_json=$(print -r -- "$json" | jq '[.[] | select(.flags | contains(["Seen"]))]' 2>/dev/null)
 
     local unread_count read_count
-    unread_count=$(echo "$unread_json" | jq 'length' 2>/dev/null)
-    read_count=$(echo "$read_json" | jq 'length' 2>/dev/null)
+    unread_count=$(print -r -- "$unread_json" | jq 'length' 2>/dev/null)
+    read_count=$(print -r -- "$read_json" | jq 'length' 2>/dev/null)
 
     if [[ "${unread_count:-0}" -gt 0 ]]; then
         echo ""
         echo -e "${_C_YELLOW}${_C_BOLD}UNREAD (${unread_count}):${_C_NC}"
-        echo "$unread_json" | jq -r '.[] |
+        print -r -- "$unread_json" | jq -r '.[] |
             "  - #\(.id) \(.from.name // .from.addr // "?") — \(.subject // "(no subject)")"' 2>/dev/null
     fi
 
     if [[ "${read_count:-0}" -gt 0 ]]; then
         echo ""
         echo -e "${_C_DIM}${_C_BOLD}READ (${read_count}):${_C_NC}"
-        echo "$read_json" | jq -r '.[] |
+        print -r -- "$read_json" | jq -r '.[] |
             "  - #\(.id) \(.from.name // .from.addr // "?") — \(.subject // "(no subject)")"' 2>/dev/null
     fi
 
@@ -3004,29 +3086,32 @@ _em_snooze_parse_time() {
 
 _em_unread() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
     local folder="${1:-INBOX}"
-    local unread_count
-    unread_count=$(_em_hml_unread_count "$folder")
+    local unread_count rc
+    unread_count=$(_em_hml_unread_count "$folder"); rc=$?
+    [[ -z "$unread_count" ]] && return $(( rc ? rc : 1 ))
 
-    if [[ -n "$unread_count" && "$unread_count" -gt 0 ]]; then
+    if [[ "$unread_count" -gt 0 ]]; then
         echo -e "${_C_YELLOW}${unread_count}${_C_NC} unread in ${folder}"
     else
         echo -e "${_C_GREEN}0${_C_NC} unread in ${folder}"
     fi
+    return $rc
 }
 
 _em_dash() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
 
     echo -e "${_C_BOLD}em${_C_NC} ${_C_DIM}— quick pulse${_C_NC}"
     echo -e "${_C_DIM}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${_C_NC}"
 
     # Unread count (via adapter)
-    local unread_count
-    unread_count=$(_em_hml_unread_count)
-    if [[ -n "$unread_count" && "$unread_count" -gt 0 ]]; then
+    local unread_count rc
+    unread_count=$(_em_hml_unread_count); rc=$?
+    [[ -z "$unread_count" ]] && return $(( rc ? rc : 1 ))
+    if [[ "$unread_count" -gt 0 ]]; then
         echo -e "  ${_C_YELLOW}${unread_count} unread${_C_NC}"
     else
         echo -e "  ${_C_GREEN}Inbox zero${_C_NC}"
@@ -3036,7 +3121,10 @@ _em_dash() {
 
     # Latest 10 subjects (via adapter)
     echo -e "${_C_DIM}Recent:${_C_NC}"
-    _em_hml_list INBOX 10 | _em_render_inbox_json
+    local json
+    json=$(_em_hml_list INBOX 10); rc=$?
+    [[ -z "$json" ]] && return $(( rc ? rc : 1 ))
+    print -r -- "$json" | _em_render_inbox_json
 
     echo ""
     echo -e "${_C_DIM}Full inbox:${_C_NC} ${_C_CYAN}em i${_C_NC}  ${_C_DIM}Browse:${_C_NC} ${_C_CYAN}em p${_C_NC}  ${_C_DIM}Help:${_C_NC} ${_C_CYAN}em h${_C_NC}"
@@ -3049,7 +3137,7 @@ _em_dash() {
 
 _em_folders() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
     _em_hml_folders
 }
 
@@ -3059,7 +3147,7 @@ _em_folders() {
 
 _em_html() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
     local msg_id="$1"
     if [[ -z "$msg_id" ]]; then
         _flow_log_error "Email ID required"
@@ -3068,7 +3156,9 @@ _em_html() {
     fi
 
     local html_content
-    html_content=$(_em_hml_read "$msg_id" html 2>/dev/null)
+    local rc
+    html_content=$(_em_hml_read "$msg_id" html); rc=$?
+    (( rc == 0 )) || return $rc
     if [[ -z "$html_content" ]]; then
         _flow_log_error "No HTML content for email $msg_id"
         echo "Try: ${_C_CYAN}em read ${msg_id}${_C_NC} for plain text"
@@ -3080,7 +3170,7 @@ _em_html() {
 
 _em_attach() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
 
     # Subcommand dispatch
     case "$1" in
@@ -3092,7 +3182,7 @@ _em_attach() {
             if [[ -z "$msg_id" ]]; then
                 _flow_log_error "Email ID required"
                 echo "Usage: ${_C_CYAN}em attach <ID>${_C_NC}           Download all"
-                echo "       ${_C_CYAN}em attach list <ID>${_C_NC}      List attachments"
+                echo "       ${_C_CYAN}em attach list <ID>${_C_NC}      List names, types and sizes"
                 echo "       ${_C_CYAN}em attach get <ID> <file>${_C_NC} Download specific file"
                 return 1
             fi
@@ -3103,12 +3193,10 @@ _em_attach() {
             [[ -d "$download_dir" ]] || mkdir -p "$download_dir"
 
             _flow_log_info "Downloading attachments from email #${msg_id}..."
-            _em_hml_attachments "$msg_id" "$download_dir"
-            if [[ $? -eq 0 ]]; then
-                _flow_log_success "Attachments saved to: $download_dir"
-            else
-                _flow_log_error "No attachments or download failed"
-            fi
+            local saved
+            saved=$(_em_hml_attachments "$msg_id" "$download_dir") || return $?
+            _flow_log_success "Attachments saved to: $download_dir"
+            print -rl -- "${(@)${(@f)saved}/#/  }"
             ;;
     esac
 }
@@ -3125,7 +3213,7 @@ _em_attach_list() {
     _em_validate_msg_id "$msg_id" || return 1
 
     local json
-    json=$(_em_hml_attachment_list "$msg_id")
+    json=$(_em_hml_attachment_list "$msg_id") || return $?
 
     if [[ -z "$json" || "$json" == "[]" || "$json" == "null" ]]; then
         echo -e "  ${_C_DIM}No attachments on email #${msg_id}${_C_NC}"
@@ -3135,20 +3223,16 @@ _em_attach_list() {
     echo -e "${_C_BOLD}Attachments for email #${msg_id}${_C_NC}"
     echo -e "${_C_DIM}$(printf '%.0s─' {1..60})${_C_NC}"
 
-    if command -v jq &>/dev/null; then
-        # Structured JSON output (himalaya 1.2+)
-        echo "$json" | jq -r '.[] | [.filename // "(unnamed)", .mime_type // "unknown", (.size // 0 | tostring)] | @tsv' 2>/dev/null \
-        | while IFS=$'\t' read -r fname mime size; do
-            # Human-readable size
-            local hr_size="$size B"
-            (( size > 1024 )) && hr_size="$(( size / 1024 )) KB"
-            (( size > 1048576 )) && hr_size="$(( size / 1048576 )) MB"
-            printf "  ${_C_CYAN}%-30s${_C_NC} %-25s %s\n" "$fname" "$mime" "$hr_size"
-        done
-    else
-        # Plain text fallback
-        echo "$json"
-    fi
+    local fname mime size hr_size
+    print -r -- "$json" | jq -r '.[] | [.filename // "(unnamed)", .mime_type // "unknown", (.size // 0 | tostring)]
+        | map(gsub("[[:cntrl:]]"; " ")) | @tsv' \
+    | while IFS=$'\t' read -r fname mime size; do
+        # Human-readable size
+        hr_size="$size B"
+        (( size > 1024 )) && hr_size="$(( size / 1024 )) KB"
+        (( size > 1048576 )) && hr_size="$(( size / 1048576 )) MB"
+        printf "  ${_C_CYAN}%-30s${_C_NC} %-25s %s\n" "$fname" "$mime" "$hr_size"
+    done
 }
 
 _em_attach_get() {
@@ -3178,20 +3262,14 @@ _em_attach_get() {
 
     [[ -d "$out_dir" ]] || mkdir -p "$out_dir"
 
-    # Verify output dir containment (realpath check)
-    local resolved_dir
-    resolved_dir=$(cd "$out_dir" 2>/dev/null && pwd -P)
-    local target_path="${resolved_dir}/${safe_filename}"
-
-    # Download all, then check if the file appeared
     _flow_log_info "Downloading '$safe_filename' from email #${msg_id}..."
-    _em_hml_attachment_download "$msg_id" "$safe_filename" "$resolved_dir"
-
-    if [[ -f "$target_path" ]]; then
-        _flow_log_success "Saved: $target_path"
+    local saved
+    saved=$(_em_hml_attachment_download "$msg_id" "$safe_filename" "$out_dir")
+    if [[ $? -eq 0 && -n "$saved" ]]; then
+        _flow_log_success "Saved: $saved"
     else
-        _flow_log_error "File '$safe_filename' not found in attachments"
-        echo "Use ${_C_CYAN}em attach list ${msg_id}${_C_NC} to see available files"
+        _flow_log_error "Could not save '$safe_filename' from email #${msg_id}"
+        echo "See its attachments: ${_C_CYAN}em attach list ${msg_id}${_C_NC}"
         return 1
     fi
 }
@@ -3202,7 +3280,7 @@ _em_attach_get() {
 
 _em_create_folder() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
     local name="$1"
     if [[ -z "$name" ]]; then
         _flow_log_error "Folder name required"
@@ -3213,17 +3291,19 @@ _em_create_folder() {
     # Validate folder name (Wave 1 adapter security check)
     _em_validate_folder_name "$name" || return 1
 
+    local rc
     if _em_hml_folder_create "$name"; then
         _flow_log_success "Folder created: $name"
     else
+        rc=$?
         _flow_log_error "Failed to create folder: $name"
-        return 1
+        return $rc
     fi
 }
 
 _em_delete_folder() {
     [[ "$1" == "--help" || "$1" == "-h" || "$1" == "help" ]] && { _em_help; return 0; }
-    _em_require_himalaya || return 1
+    _em_require_himalaya || return $?
     local name="$1"
     if [[ -z "$name" ]]; then
         _flow_log_error "Folder name required"
@@ -3245,11 +3325,13 @@ _em_delete_folder() {
         return 2
     fi
 
+    local rc
     if _em_hml_folder_delete "$name"; then
         _flow_log_success "Folder deleted: $name"
     else
+        rc=$?
         _flow_log_error "Failed to delete folder: $name"
-        return 1
+        return $rc
     fi
 }
 
@@ -3293,7 +3375,7 @@ _em_doctor() {
 
     # Required
     _em_doctor_check "himalaya"   "required" "Email CLI backend"   "brew install himalaya"
-    _em_doctor_version_check "himalaya" "1.0.0"
+    _em_doctor_version_check "himalaya" "$_EM_HML_MIN_VERSION"
     _em_doctor_check "jq"         "required" "JSON processing"     "brew install jq"
 
     # Recommended
@@ -3376,9 +3458,9 @@ _em_doctor_version_check() {
 
     local raw_ver
     raw_ver=$("$cmd" --version 2>/dev/null | head -1)
-    # Extract semver digits (e.g., "himalaya 1.1.0" -> "1.1.0")
-    local cur_ver="${raw_ver//[^0-9.]}"
-    [[ -z "$cur_ver" ]] && return 0
+    # First X.Y[.Z] in the line ("himalaya v3.0.0 +imap" -> "3.0.0")
+    [[ "$raw_ver" =~ '[0-9]+(\.[0-9]+)+' ]] || return 0
+    local cur_ver="$MATCH"
 
     if _em_semver_lt "$cur_ver" "$min_ver"; then
         printf "  ${_C_YELLOW}%-3s${_C_NC} %-20s ${_C_DIM}%s${_C_NC}\n" \

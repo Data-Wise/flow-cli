@@ -126,7 +126,7 @@ _em() {
         attach|a)
           # Attach takes an ID, optional dir, or subcommand
           local -a attach_cmds=(
-            'list:Show attachment table (name, MIME type, size)'
+            'list:List attachments (name, type, size)'
             'get:Download a specific named attachment'
           )
           _describe -t attach_cmds 'attach subcommand' attach_cmds \
@@ -216,7 +216,7 @@ _em() {
             '--folder[Delete all in folder]:folder:_message "folder name"' \
             '--query[Delete by search query]:query:_message "search query"' \
             '--pick[fzf multi-select mode]' \
-            '--purge[Permanent delete (requires typing yes)]' \
+            '--purge[Erase mail already in the trash folder]' \
             ':email ID:_message "email ID"'
           ;;
       esac

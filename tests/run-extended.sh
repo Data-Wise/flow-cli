@@ -37,13 +37,9 @@ run_ext ./tests/test-cc-wt.zsh
 run_ext ./tests/test-cross-platform-helpers.zsh
 run_ext ./tests/test-date-parser.zsh
 run_ext ./tests/test-dispatcher-enhancements.zsh
-run_ext ./tests/test-em-delete.zsh
 run_ext ./tests/test-em-flag.zsh
-run_ext ./tests/test-em-v2-attachments.zsh
-run_ext ./tests/test-em-v2-folders.zsh
 run_ext ./tests/test-em-v2-ics.zsh
 run_ext ./tests/test-em-v2-security.zsh
-run_ext ./tests/test-em-v2-version.zsh
 run_ext ./tests/test-flat-worktree-detection.zsh
 run_ext ./tests/test-framework.zsh
 run_ext ./tests/test-help-browser-preview.zsh

@@ -39,11 +39,11 @@ _em_render() {
     fi
 
     # Detect content type
-    if echo "$content" | grep -qi 'BEGIN:VCALENDAR\|BEGIN:VEVENT\|text/calendar'; then
+    if print -r -- "$content" | grep -qi 'BEGIN:VCALENDAR\|BEGIN:VEVENT\|text/calendar'; then
         _em_render_with "ics" "$content"
-    elif echo "$content" | grep -qi '<html\|<body\|<div\|<table\|<p>'; then
+    elif print -r -- "$content" | grep -qi '<html\|<body\|<div\|<table\|<p>'; then
         _em_render_with "html" "$content"
-    elif echo "$content" | grep -q '^\#\|^\*\*\|^```\|^\- \['; then
+    elif print -r -- "$content" | grep -q '^\#\|^\*\*\|^```\|^\- \['; then
         _em_render_with "markdown" "$content"
     else
         _em_render_with "plain" "$content"
@@ -64,38 +64,38 @@ _em_render_with() {
             fi
             # Still display the raw content as plain text
             if command -v bat &>/dev/null; then
-                echo "$content" | bat --style=plain --color=always --paging=never --language=txt
+                print -r -- "$content" | bat --style=plain --color=always --paging=never --language=txt
             else
-                echo "$content"
+                print -r -- "$content"
             fi
             ;;
         html)
             if command -v w3m &>/dev/null; then
-                echo "$content" | w3m -dump -T text/html | _em_pager
+                print -r -- "$content" | w3m -dump -T text/html | _em_pager
             elif command -v lynx &>/dev/null; then
-                echo "$content" | lynx -stdin -dump | _em_pager
+                print -r -- "$content" | lynx -stdin -dump | _em_pager
             elif command -v pandoc &>/dev/null; then
-                echo "$content" | pandoc -f html -t plain --wrap=auto | _em_pager
+                print -r -- "$content" | pandoc -f html -t plain --wrap=auto | _em_pager
             elif command -v bat &>/dev/null; then
-                echo "$content" | bat --style=plain --color=always --language=html
+                print -r -- "$content" | bat --style=plain --color=always --language=html
             else
-                echo "$content"
+                print -r -- "$content"
             fi
             ;;
         markdown)
             if command -v glow &>/dev/null; then
-                echo "$content" | glow -
+                print -r -- "$content" | glow -
             elif command -v bat &>/dev/null; then
-                echo "$content" | bat --style=plain --color=always --language=markdown
+                print -r -- "$content" | bat --style=plain --color=always --language=markdown
             else
-                echo "$content"
+                print -r -- "$content"
             fi
             ;;
         plain)
             if command -v bat &>/dev/null; then
-                echo "$content" | bat --style=plain --color=always --paging=never --language=txt
+                print -r -- "$content" | bat --style=plain --color=always --paging=never --language=txt
             else
-                echo "$content"
+                print -r -- "$content"
             fi
             ;;
     esac
@@ -121,19 +121,19 @@ _em_render_markdown() {
 
     # Stage 1: pandoc HTML → Markdown
     local md
-    md=$(echo "$html_content" | pandoc -f html -t markdown --wrap=auto 2>/dev/null)
+    md=$(print -r -- "$html_content" | pandoc -f html -t markdown --wrap=auto 2>/dev/null)
 
     [[ -z "$md" ]] && return 0
 
     # Stage 2: Clean SafeLinks URLs — extract real URL from Outlook wrapper
     # Pattern: https://nam02.safelinks.protection.outlook.com/?url=REAL_URL&data=...
-    md=$(echo "$md" | sed -E \
+    md=$(print -r -- "$md" | sed -E \
         -e 's|https://nam[0-9]*\.safelinks\.protection\.outlook\.com/\?url=([^&]*)&[^)]*|\1|g' \
         -e 's|https://nam[0-9]*\.safelinks\.protection\.outlook\.com/\?url=([^&]*)&[^]]*|\1|g' \
     )
 
     # URL-decode %3A → : , %2F → / , %23 → # , %3F → ? , %3D → = , %26 → &
-    md=$(echo "$md" | sed \
+    md=$(print -r -- "$md" | sed \
         -e 's/%3A/:/g' -e 's/%3a/:/g' \
         -e 's/%2F/\//g' -e 's/%2f/\//g' \
         -e 's/%23/#/g' \
@@ -146,7 +146,7 @@ _em_render_markdown() {
     # Handles: {originalsrc="..." \n outlook-id="..."}, {style="..."},
     #          {.elementToProof style="..."}, {#id style="..."}
     # Also strips: .OWAAutoLink, .x_x_x_OWAAutoLink, lone outlook-id lines
-    md=$(echo "$md" | awk '
+    md=$(print -r -- "$md" | awk '
         # Accumulate lines inside { } attribute blocks
         /\{(originalsrc|\.OWAAutoLink|\.elementToProof|#[a-zA-Z])/ {
             if (/\}/) { gsub(/\{[^}]*\}/, ""); print; next }
@@ -176,37 +176,37 @@ _em_render_markdown() {
     # Stage 4: Strip pandoc fenced div wrappers from Outlook styles
     # Matches ::: , :::: , :::::::::: etc (with or without attributes)
     # Also handles > ::: prefixed quoted variants
-    md=$(echo "$md" | sed -E \
+    md=$(print -r -- "$md" | sed -E \
         -e '/^[> ]*:{3,} *\{/d' \
         -e '/^[> ]*:{3,} *$/d' \
     )
 
     # Stage 5: Strip CID image refs and lone backslashes (pandoc <br>)
-    md=$(echo "$md" | sed \
+    md=$(print -r -- "$md" | sed \
         -e 's/!\[[^]]*\](cid:[^)]*)//g' \
         -e '/^\[cid:/d' \
         -e '/^[> ]*\\$/d' \
     )
 
     # Stage 6: Clean escaped quotes and trailing noise
-    md=$(echo "$md" | sed \
+    md=$(print -r -- "$md" | sed \
         -e 's/\\""/"/g' \
         -e 's/\\"/"/g' \
     )
 
     # Stage 7: Collapse excessive blank lines (3+ → 2)
-    md=$(echo "$md" | awk '
+    md=$(print -r -- "$md" | awk '
         /^[> ]*$/ { blank++; if (blank <= 2) print; next }
         { blank=0; print }
     ')
 
     # Render via glow (best), bat, or plain
     if command -v glow &>/dev/null; then
-        echo "$md" | glow -
+        print -r -- "$md" | glow -
     elif command -v bat &>/dev/null; then
-        echo "$md" | bat --style=plain --color=always --paging=never --language=markdown
+        print -r -- "$md" | bat --style=plain --color=always --paging=never --language=markdown
     else
-        echo "$md"
+        print -r -- "$md"
     fi
 }
 
@@ -228,7 +228,7 @@ _em_render_email_body() {
     fi
 
     # Strip email noise: CID refs, Safe Links, MIME markers, bare URLs
-    content=$(echo "$content" | sed \
+    content=$(print -r -- "$content" | sed \
         -e 's/\[cid:[^]]*\]//g' \
         -e 's|(https://nam[0-9]*\.safelinks\.protection\.outlook\.com[^)]*)||g' \
         -e '/<#part/d' \
@@ -312,7 +312,7 @@ _em_render_inbox() {
         elif [[ "$line" != *"Seen"* && "$line" != *"seen"* ]]; then
             echo -e "${_C_YELLOW}${_C_BOLD}${line}${_C_NC}"
         else
-            echo "$line"
+            print -r -- "$line"
         fi
     done
 }
@@ -338,7 +338,8 @@ _em_render_inbox_json() {
     echo -e "  ${_C_DIM}────── ────────────────────── ──────────────────────────────────────── ──────────${_C_NC}"
 
     # Rows — indicators packed compact (•★+)
-    echo "$json" | jq -r '.[] | [
+    # The doubled tab in IFS keeps an empty indicator as a field of its own
+    print -r -- "$json" | jq -r '.[] | [
         (.id | tostring),
         ([(if (.flags | contains(["Seen"])) then "" else "•" end),
           (if (.flags | contains(["Flagged"])) then "★" else "" end),
@@ -346,7 +347,7 @@ _em_render_inbox_json() {
         (.from.name // .from.addr // "unknown"),
         .subject,
         (.date | split(" ")[0] // .date)
-    ] | @tsv' | while IFS=$'\t' read -r eid indicator sender subj edate; do
+    ] | @tsv' | while IFS=$'\t\t' read -r eid indicator sender subj edate; do
         # Truncate long fields
         [[ ${#sender} -gt 20 ]] && sender="${sender:0:17}..."
         [[ ${#subj} -gt 40 ]] && subj="${subj:0:37}..."

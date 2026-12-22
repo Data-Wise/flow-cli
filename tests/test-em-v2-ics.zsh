@@ -215,9 +215,8 @@ test_pass
 # ---------------------------------------------------------------------------
 
 test_case "Display event function exists and is callable"
-# Note: _em_ics_display_event uses local -n (nameref) which has limited
-# ZSH support. Testing that it exists and doesn't crash on invocation.
-assert_function_exists "_em_ics_display_event"
+typeset -A _shown=(summary "Team Standup" dtstart "20260301T100000Z")
+assert_contains "$(_em_ics_display_event _shown)" "Team Standup"
 test_pass
 
 # ---------------------------------------------------------------------------
