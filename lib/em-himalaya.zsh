@@ -31,7 +31,7 @@ _em_hml_check() {
     fi
 
     # Quick connectivity test (list 1 message)
-    if ! himalaya envelope list --page-size 1 &>/dev/null; then
+    if ! command himalaya envelope list --page-size 1 &>/dev/null; then
         _flow_log_error "himalaya cannot connect to mailbox"
         echo "Check config: ${_C_CYAN}himalaya account list${_C_NC}"
         return 1
@@ -222,7 +222,7 @@ _em_hml_run() {
     # Args: himalaya arguments...
     # Returns: himalaya's exit code, or 69 (silently) if the account has no IMAP
     local out rc problems
-    out=$(himalaya "$@"); rc=$?
+    out=$(command himalaya "$@"); rc=$?
     (( rc == 0 )) && return 0
     [[ "$out" =~ $_EM_HML_NO_IMAP ]] && return 69
     problems=$(_em_hml_problems "$out")
@@ -255,7 +255,7 @@ _em_hml_json() {
     fi
 
     local json rc
-    json=$(himalaya "$@"); rc=$?
+    json=$(command himalaya "$@"); rc=$?
 
     local problems
     problems=$(_em_hml_problems "$json")
@@ -361,7 +361,7 @@ _em_hml_raw() {
     # Args: message_id, folder
     local out rc
     # The dot keeps $(...) from dropping the last newlines
-    out=$(himalaya message read -m "$2" --raw -- "$1"; rc=$?; print -n .; exit $rc); rc=$?
+    out=$(command himalaya message read -m "$2" --raw -- "$1"; rc=$?; print -n .; exit $rc); rc=$?
     if (( rc != 0 )); then
         print -r -- "${out%.}" >&2
         return $rc
@@ -377,7 +377,8 @@ _em_hml_read() {
     #   plain  From, To, Subject and Date lines, then the same body
     #   html   HTML part, empty if there is none
     #   raw    message source
-    # Returns: message content on stdout; himalaya's exit code
+    # Returns: message content on stdout; himalaya's exit code (3 with content:
+    #          the reply was partial)
     local msg_id="$1" fmt="${2:-plain}" folder="${3:-${FLOW_EMAIL_FOLDER:-INBOX}}"
     if [[ "$fmt" == raw ]]; then
         _em_hml_raw "$msg_id" "$folder"
@@ -392,16 +393,20 @@ _em_hml_read() {
     [[ -z "$json" ]] && return $rc
 
     if [[ "$fmt" == html ]]; then
-        print -r -- "$json" | jq -r "$_EM_HML_JQ_MESSAGE html"
-        return
+        print -r -- "$json" | jq -r "$_EM_HML_JQ_MESSAGE html" || return 1
+        return $rc
     fi
-    [[ "$fmt" == plain ]] && print -r -- "$json" | jq -r "$_EM_HML_JQ_MESSAGE headers"
+    if [[ "$fmt" == plain ]]; then
+        print -r -- "$json" | jq -r "$_EM_HML_JQ_MESSAGE headers" || return 1
+    fi
     local body
-    body=$(print -r -- "$json" | jq -r "$_EM_HML_JQ_MESSAGE text")
+    body=$(print -r -- "$json" | jq -r "$_EM_HML_JQ_MESSAGE text") || return 1
     if [[ -z "${body//[[:space:]]/}" ]]; then
-        body=$(print -r -- "$json" | jq -r "$_EM_HML_JQ_MESSAGE html" | _em_hml_html_to_text)
+        body=$(print -r -- "$json" | jq -r "$_EM_HML_JQ_MESSAGE html") || return 1
+        body=$(print -r -- "$body" | _em_hml_html_to_text)
     fi
     print -r -- "$body"
+    return $rc
 }
 
 # ═══════════════════════════════════════════════════════════════════
@@ -433,6 +438,14 @@ typeset -g _EM_HML_JQ_DRAFT='
 
 # What the user should know about the draft that _em_hml_draft just wrote
 typeset -g _EM_HML_DRAFT_NOTE=""
+# The message that _em_hml_draft last forwarded, to compare before sending
+typeset -g _EM_HML_DRAFT_SOURCE=""
+
+_em_hml_source() {
+    # Args: a reply of `message read --json`
+    # Returns: the message in a form that can be compared (flags may change)
+    print -r -- "$1" | jq -cS 'del(.flags)'
+}
 
 _em_hml_can_reply_all() {
     # Returns: 0 if `message reply --all` exists, 69 with a message if not
@@ -443,12 +456,12 @@ _em_hml_can_reply_all() {
 
 _em_hml_draft() {
     # Write a reply or forward draft to stdout. Nothing is sent.
-    # Call directly, not in $(...), or $_EM_HML_DRAFT_NOTE is lost.
+    # Call directly, not in $(...), or the $_EM_HML_DRAFT_* values are lost.
     # Args: reply|forward, message_id, folder, text to put above the quoted
     #       message, extra himalaya flags (--all, --to=...)
     # Returns: 0, or himalaya's exit code
     local kind="$1" msg_id="$2" folder="$3" text="$4"; shift 4
-    _EM_HML_DRAFT_NOTE=""
+    _EM_HML_DRAFT_NOTE="" _EM_HML_DRAFT_SOURCE=""
     _em_validate_msg_id "$msg_id" || return 1
     [[ " $* " == *" --all "* ]] && { _em_hml_can_reply_all || return $?; }
 
@@ -465,6 +478,7 @@ _em_hml_draft() {
 
     if [[ "$kind" == forward ]]; then
         local names count
+        _EM_HML_DRAFT_SOURCE=$(_em_hml_source "$source") || return 1
         if _em_hml_version_gte "3.0.0"; then
             names=$(print -r -- "$json" | jq -r '[.attachments[]?.filename // "(unnamed)"] | join(", ")')
             [[ -n "$names" ]] && _EM_HML_DRAFT_NOTE="Attached from the original: $names"
@@ -480,8 +494,21 @@ _em_hml_submit() {
     # Send the draft in $_em_draft (see _em_draft_parse)
     # Args: compose|reply|forward, message_id, folder (the last two for a reply
     #       or forward)
-    # Returns: 0 if the mail went out or was queued, 1 if not
+    # Returns: 0 if the mail went out, or was queued (sets $_em_draft[queued]);
+    #          130 if interrupted, so it may have gone out; 1 if not sent
     local kind="$1" msg_id="$2" folder="$3"
+    local json rc problems
+
+    # himalaya v3 attaches the original's files as it sends, and an ID can come
+    # to mean another message. Send only what the preview described.
+    if [[ "$kind" == forward ]]; then
+        json=$(_em_hml_json 'has("text_body") or has("text")' message read -m "$folder" --json -- "$msg_id")
+        if [[ -z "$json" || "$(_em_hml_source "$json")" != "$_EM_HML_DRAFT_SOURCE" ]]; then
+            _flow_log_error "Email #${msg_id} in ${folder} is no longer the message you previewed" >&2
+            return 1
+        fi
+    fi
+
     local -a args=(message "$kind" --send --json) target=()
     local field
     for field in from to cc bcc; do
@@ -491,12 +518,11 @@ _em_hml_submit() {
     # The body already holds the quoted text the user approved
     [[ "$kind" != compose ]] && target=(--posting-style none -m "$folder" -- "$msg_id")
 
-    local json rc problems
-    json=$(himalaya "${args[@]}" --body-file =(print -rn -- "${_em_draft[body]}") "${target[@]}"); rc=$?
+    json=$(command himalaya "${args[@]}" --body-file =(print -rn -- "${_em_draft[body]}") "${target[@]}"); rc=$?
     problems=$(_em_hml_problems "$json")
     if (( rc == 0 )); then
         [[ "$(print -r -- "$json" | jq -r '.queued // false' 2>/dev/null)" == true ]] \
-            && _flow_log_info "himalaya queued the message; it has not left yet"
+            && _em_draft[queued]=true
         return 0
     fi
     # Both versions exit non-zero when the mail went out but the copy for the
@@ -508,6 +534,7 @@ _em_hml_submit() {
         return 0
     fi
     [[ -n "$json" ]] && print -r -- "${problems:-$json}" >&2
+    (( rc == 130 )) && return 130
     return 1
 }
 
@@ -631,6 +658,7 @@ _em_hml_flags() {
         _flow_log_error "Listing flags is not available on himalaya v2/v3" >&2
         return 69
     fi
+    _em_validate_msg_id "$msg_id" >&2 || return 1
     _em_hml_run flag "$action" -m "${FLOW_EMAIL_FOLDER:-INBOX}" -f "$flag" -- "$msg_id"
 }
 
@@ -831,12 +859,16 @@ _em_hml_attachment_list() {
 
 _em_hml_attachment_download() {
     # Download the attachment(s) with this name to a directory
-    # Args: message_id, filename, output_dir
+    # Args: message_id, filename (exact, or as `em attach list` prints it, with
+    #       control characters shown as spaces, if only one fits), output_dir
     # Returns: the saved paths, one per line; 1 if the message has no such file
     local msg_id="$1" file="$2" out_dir="${3:-.}" json
     json=$(_em_hml_attachment_list "$msg_id") || return $?
     local -a found
-    found=("${(@f)$(print -r -- "$json" | jq -r --arg f "$file" '.[] | select(.filename == $f) | .id')}")
+    found=("${(@f)$(print -r -- "$json" | jq -r --arg f "$file" '
+        [.[] | select(.filename == $f)] as $same
+        | if $same != [] then $same else [.[] | select(.filename // "" | gsub("[[:cntrl:]]"; " ") == $f)] | select(length == 1) end
+        | .[].id')}")
     found=("${(@)found:#}")
     [[ ${#found} -gt 0 ]] || return 1
     _em_hml_attachments "$msg_id" "$out_dir" "${found[@]}"

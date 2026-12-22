@@ -52,10 +52,10 @@ trap cleanup EXIT
 
 test_undo_record_get_roundtrip() {
     test_case "_em_undo_record then _em_undo_get returns the same payload"
-    _em_undo_record "star" "42 43"
+    _em_undo_record "star" "42 43" "Work"
     local got
     got=$(_em_undo_get)
-    if [[ "$got" == "star|42 43" ]]; then test_pass; else test_fail "got: '$got'"; fi
+    if [[ "$got" == "star|42 43|Work" ]]; then test_pass; else test_fail "got: '$got'"; fi
 }
 
 test_undo_record_overwrites_no_stack() {
@@ -95,7 +95,7 @@ test_undo_nothing_to_undo() {
 test_undo_star_retoggles_same_ids() {
     test_case "_em_undo of a star action re-toggles the same ids"
     create_mock "_em_star_toggle"
-    _em_undo_record "star" "42 43"
+    _em_undo_record "star" "42 43" "INBOX"
     _em_undo &>/dev/null
     assert_mock_called "_em_star_toggle" 1 && assert_mock_args "_em_star_toggle" "42 43" && test_pass
     reset_mocks
@@ -104,7 +104,7 @@ test_undo_star_retoggles_same_ids() {
 test_undo_flag_unflags_same_ids() {
     test_case "_em_undo of a flag action unflags the same ids via _em_hml_flags"
     create_mock "_em_hml_flags"
-    _em_undo_record "flag" "10 20"
+    _em_undo_record "flag" "10 20" "INBOX"
     _em_undo &>/dev/null
     assert_mock_called "_em_hml_flags" 2 && test_pass
     reset_mocks
@@ -113,7 +113,7 @@ test_undo_flag_unflags_same_ids() {
 test_undo_unflag_flags_same_ids() {
     test_case "_em_undo of an unflag action re-flags the same ids via _em_hml_flags"
     create_mock "_em_hml_flags"
-    _em_undo_record "unflag" "10 20"
+    _em_undo_record "unflag" "10 20" "INBOX"
     _em_undo &>/dev/null
     assert_mock_called "_em_hml_flags" 2 && test_pass
     reset_mocks
@@ -133,7 +133,7 @@ test_undo_move_swaps_src_dst() {
 test_undo_clears_state_after_running() {
     test_case "_em_undo clears the recorded state after a successful undo (one-step only)"
     create_mock "_em_star_toggle"
-    _em_undo_record "star" "1"
+    _em_undo_record "star" "1" "INBOX"
     _em_undo &>/dev/null
     local got
     got=$(_em_undo_get)

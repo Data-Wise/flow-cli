@@ -21,7 +21,7 @@
 #   3. _doctor_fix_email: Brew/Pip Install Simulation (3 tests)
 #   4. _doctor_email_setup: Gmail Wizard (4 tests)
 #   5. _doctor_email_setup: Custom Provider Wizard (2 tests)
-#   6. _doctor_email_setup: Cancel/Edge Cases (3 tests)
+#   6. _doctor_email_setup: Cancel/Edge Cases (5 tests)
 #   7. --fix -y End-to-End (2 tests)
 #
 # Created: 2026-02-12
@@ -71,6 +71,9 @@ setup() {
     # Create isolated XDG config for setup wizard tests (avoid touching real config)
     TEST_XDG=$(mktemp -d)
     export XDG_CONFIG_HOME="$TEST_XDG"
+
+    # The wizard ends with a connection test: use the stand-in, not a real account
+    PATH="$SCRIPT_DIR/fixtures/himalaya/bin:$PATH"
 
     # Save original PATH
     ORIGINAL_PATH="$PATH"
@@ -559,7 +562,7 @@ test_setup_custom_provider_password_auth() {
 }
 
 # ══════════════════════════════════════════════════════════════════════════════
-# CATEGORY 6: _doctor_email_setup Cancel/Edge Cases (3 tests)
+# CATEGORY 6: _doctor_email_setup Cancel/Edge Cases (5 tests)
 # ══════════════════════════════════════════════════════════════════════════════
 
 test_setup_empty_email_cancels() {
@@ -589,6 +592,55 @@ test_setup_empty_imap_fails() {
     else
         test_fail "Expected 'IMAP server required' error"
     fi
+}
+
+test_setup_refuses_bad_input() {
+    test_case "bad address, server or port writes no config"
+
+    local input output config_file="$TEST_XDG/himalaya/config.toml"
+    for input in 'nobody\n' 'a"b@x.org\n' 'a b@x.org\n' 'a@x.org"\n' 'a@x.org\nbad host\n993\n' 'a@x.org\nh"x\n993\n' \
+                 'a@x.org\n-h.org\n993\n' 'a@x.org\nh.org\n0\n' 'a@x.org\nh.org\n65536\n' 'a@x.org\nh.org\n99x\n' \
+                 'a@x.org\nh.org\n993\ns.org\nsmtp\n'; do
+        output=$(printf "$input" | _doctor_email_setup 2>&1)
+        if [[ $? -ne 1 || -e "$config_file" || "$output" != *"Not a"* ]]; then
+            test_fail "accepted: $input ($output)"
+            rm -f "$config_file"
+            return
+        fi
+    done
+    test_pass
+}
+
+test_setup_write_keeps_link_and_old_config() {
+    test_case "the config is replaced through a symlink, or left as it was"
+
+    local config_dir="$TEST_XDG/himalaya" real="$TEST_XDG/dotfiles"
+    local input="y\nuser@gmail.com\n\n\n\n\n" output
+    mkdir -p "$config_dir" "$real"
+    echo "# original config" > "$real/config.toml"
+    ln -s "$real/config.toml" "$config_dir/config.toml"
+
+    chmod 500 "$real"
+    output=$(printf "$input" | _doctor_email_setup 2>&1)
+    local rc=$?
+    chmod 700 "$real"
+    if [[ $EUID -ne 0 && ( $rc -ne 1 || "$output" != *"Could not write"* || "$(<"$real/config.toml")" != "# original config" ) ]]; then
+        test_fail "failed write: exit $rc, $output"
+    else
+        printf "$input" | _doctor_email_setup >/dev/null 2>&1
+        if [[ -L "$config_dir/config.toml" && "$(<"$real/config.toml")" == *'email = "user@gmail.com"'* && "$(ls "$real")" == config.toml ]]; then
+            test_pass
+        else
+            test_fail "link or content lost: $(ls -l "$config_dir" "$real")"
+        fi
+    fi
+    rm -rf "$real" "$config_dir/config.toml"
+
+    test_case "a directory in place of config.toml is not reported as written"
+    mkdir "$config_dir/config.toml"
+    output=$(printf "${input#y\\n}" | _doctor_email_setup 2>&1); rc=$?
+    if [[ $rc -eq 1 && "$output" == *"Could not write"* ]]; then test_pass; else test_fail "exit $rc, $output"; fi
+    rm -rf "$config_dir/config.toml"
 }
 
 test_setup_existing_config_decline_overwrite() {
@@ -700,6 +752,8 @@ test_setup_custom_provider_password_auth
 
 test_setup_empty_email_cancels
 test_setup_empty_imap_fails
+test_setup_refuses_bad_input
+test_setup_write_keeps_link_and_old_config
 test_setup_existing_config_decline_overwrite
 
 test_fix_y_auto_selects_all

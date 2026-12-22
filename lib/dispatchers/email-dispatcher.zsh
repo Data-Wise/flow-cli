@@ -521,7 +521,8 @@ _em_read() {
     else
         body=$(_em_hml_read "$msg_id" text "$folder" seen); rc=$?
     fi
-    if (( rc != 0 )); then
+    # himalaya exits 3 with a partial reply: show what there is
+    if (( rc != 0 )) && [[ -z "${body//[[:space:]]/}" ]]; then
         # himalaya's own message is already on stderr
         _flow_log_error "Could not read email #${msg_id} in ${folder}"
         echo -e "  ${_C_DIM}Use ${_C_CYAN}em inbox${_C_DIM} to see valid email IDs${_C_NC}"
@@ -561,7 +562,8 @@ _em_read() {
         md)   _em_render_markdown "$body" ;;
         html) _em_render "$body" "html" ;;
         *)    print -r -- "$body" | _em_render_email_body ;;
-    esac
+    esac || return $?
+    return $rc
 }
 
 # ═══════════════════════════════════════════════════════════════════
@@ -658,7 +660,7 @@ _em_draft_preview() {
     # Show the draft in $_em_draft
     # Args: action_label, note
     local label="$1" note="$2" rule="${(g::)_C_DIM}${(r:60::─:)}${(g::)_C_NC}"
-    local blue="${(g::)_C_BLUE}" dim="${(g::)_C_DIM}" off="${(g::)_C_NC}" field name
+    local blue="${(g::)_C_BLUE}" off="${(g::)_C_NC}" field name
     print
     print -r -- "${(g::)_C_BOLD}${label} Preview${off}"
     print -r -- "$rule"
@@ -671,9 +673,8 @@ _em_draft_preview() {
     if [[ -z "${_em_draft[body]//[[:space:]]/}" ]]; then
         _flow_log_warning "Empty email body"
     else
-        local -a lines=("${(@f)_em_draft[body]}")
-        print -rl -- "${(@)lines[1,15]}" | _em_draft_clean
-        (( ${#lines} > 15 )) && print -r -- "  ${dim}... ($(( ${#lines} - 15 )) more lines)${off}"
+        # All of it: this is what the user approves
+        print -r -- "${_em_draft[body]}" | _em_draft_clean
     fi
     print -r -- "$rule"
     [[ -n "$note" ]] && _flow_log_warning "$(print -r -- "$note" | _em_draft_clean)"
@@ -781,7 +782,11 @@ _em_draft_finish() {
     fi
 
     case $rc in
-        0)  _flow_log_success "${sent_text[$kind]}"
+        0)  if [[ "${_em_draft[queued]}" == true ]]; then
+                _flow_log_info "himalaya queued the message; it has not left yet"
+            else
+                _flow_log_success "${sent_text[$kind]}"
+            fi
             _em_draft_cleanup "$draft_file" ;;
         2)  _em_draft_cleanup "$draft_file" ;;
         *)  if [[ $rc == 130 && $sending == true ]]; then
@@ -1053,6 +1058,13 @@ _em_reply() {
         return 1
     fi
 
+    local use_ai=true
+    [[ "$skip_ai" == true || "$FLOW_EMAIL_AI" == "none" || "$FLOW_EMAIL_AI" == "off" ]] && use_ai=false
+    if [[ -n "$prompt_text" && "$use_ai" == false ]]; then
+        _flow_log_error "--prompt needs AI, which is turned off (--no-ai or FLOW_EMAIL_AI=${FLOW_EMAIL_AI})"
+        return 1
+    fi
+
     local -a extra=()
     if [[ "$reply_all" == true ]]; then
         _em_hml_can_reply_all || return $?
@@ -1076,7 +1088,7 @@ _em_reply() {
         local body=""
 
         # Generate AI draft if available and enabled
-        if [[ "$skip_ai" != true && "$FLOW_EMAIL_AI" != "none" && "$FLOW_EMAIL_AI" != "off" ]]; then
+        if [[ "$use_ai" == true ]]; then
             _flow_log_info "Generating AI draft..."
             local original
             original=$(_em_hml_read "$msg_id" plain "$folder")
@@ -1100,6 +1112,15 @@ _em_reply() {
     # --- Path 2: Batch/non-interactive (preview + confirm + send) ---
     if [[ ! -t 0 || ! -t 1 ]]; then
         _flow_log_info "Non-interactive mode (no TTY detected)"
+    fi
+    if [[ "$use_ai" == false ]]; then
+        if [[ -n "$force_flag" ]]; then
+            _flow_log_error "The reply is empty: with AI off, $force_flag has nothing to send"
+            return 1
+        fi
+        _em_draft_from_message reply "$msg_id" "$folder" "" "" false "${extra[@]}"; rc=$?
+        (( rc == 0 )) && _em_cache_invalidate "$cache_id"
+        return $rc
     fi
     _flow_log_info "Fetching email #${msg_id}..."
     local content
@@ -1869,6 +1890,7 @@ _em_move() {
 
     # A moved email gets a new ID, so em undo looks it up by its Message-ID
     local message_ids
+    ids=("${(@u)ids}")
     message_ids=$(_em_message_ids "$src_folder" "${ids[@]}")
 
     local rc
@@ -1877,7 +1899,21 @@ _em_move() {
         _flow_log_error "Move failed"
         return 1
     fi
-    # After a partial move (3) too: em undo must not reverse an older action
+    if (( rc == 3 )) && [[ -n "$message_ids" ]]; then
+        # Partial: himalaya does not say which emails moved, so keep only those
+        # whose ID is gone from the source (another copy there may have the same
+        # Message-ID)
+        local left
+        if left=$(_em_hml_list "$src_folder" 100); then
+            message_ids=$(print -r -- "$left" | jq -r --arg message_ids "$message_ids" '
+                map(.id | tostring) as $left
+                | [[$ARGS.positional, ($message_ids | split(" "))] | transpose[]
+                   | select(.[0] as $id | $left | index([$id]) | not) | .[1]] | join(" ")' --args "${ids[@]}")
+        else
+            message_ids=""
+        fi
+    fi
+    # After a partial move too: em undo must not reverse an older action
     _em_undo_record "move" "$src_folder" "$target" "$message_ids"
     _em_recent_folders_add "$target"
     (( rc == 0 )) || return 1
@@ -1886,13 +1922,14 @@ _em_move() {
 
 _em_message_ids() {
     # Args: folder, IDs...
-    # Returns: the emails' Message-IDs, space-separated; nothing unless every
-    #          one was found among the folder's last 100
+    # Returns: the emails' Message-IDs, space-separated, in the order of the IDs;
+    #          nothing unless every one was found among the folder's last 100
     local folder="$1" json; shift
     json=$(_em_hml_list "$folder" 100) || return $?
     print -r -- "$json" | jq -r '
-        [.[] | select((.id | tostring) as $id | $ARGS.positional | index($id)) | .message_id // empty | select(test("\\s") | not)]
-        | if length == ($ARGS.positional | unique | length) then join(" ") else "" end' --args "$@"
+        . as $all
+        | [$ARGS.positional[] as $id | $all[] | select((.id | tostring) == $id) | .message_id // empty | select(test("\\s") | not)]
+        | if length == ($ARGS.positional | length) then join(" ") else "" end' --args "$@"
 }
 
 _em_undo_move() {
@@ -1904,9 +1941,16 @@ _em_undo_move() {
         return 1
     fi
     json=$(_em_hml_list "$dst" 100) || return $?
+    # Two copies of a message have the same Message-ID, and only one was moved
+    if print -r -- "$json" | jq -e '
+        . as $all | any($ARGS.positional[]; . as $m | [$all[] | select(.message_id == $m)] | length > 1)' --args "$@" >/dev/null; then
+        _flow_log_error "$dst has more than one copy of a moved email; nothing was moved back"
+        echo "Move it back by ID: ${_C_CYAN}em move --from \"$dst\" \"$src\" <ID>${_C_NC}"
+        return 1
+    fi
     local -a ids
     ids=(${(f)"$(print -r -- "$json" | jq -r '
-        . as $all | $ARGS.positional[] as $m | [$all[] | select(.message_id == $m) | .id] | max // empty' --args "$@")"})
+        . as $all | $ARGS.positional[] as $m | $all[] | select(.message_id == $m) | .id' --args "$@")"})
     if [[ ${#ids} -ne $# ]]; then
         _flow_log_error "Found ${#ids} of the $# moved email(s) in $dst; nothing was moved back"
         return 1
@@ -1990,7 +2034,7 @@ _em_flag() {
     for msg_id in "${flag_done[@]}"; do
         _flow_log_success "Flagged email #$msg_id"
     done
-    [[ ${#flag_done} -gt 0 ]] && _em_undo_record "flag" "${flag_done[*]}"
+    [[ ${#flag_done} -gt 0 ]] && _em_undo_record "flag" "${flag_done[*]}" "${FLOW_EMAIL_FOLDER:-INBOX}"
     [[ ${#flag_failed} -eq 0 ]] && return 0
     _flow_log_error "Could not flag: ${flag_failed[*]}"
     return 1
@@ -2025,7 +2069,7 @@ _em_unflag() {
     for msg_id in "${flag_done[@]}"; do
         _flow_log_success "Unflagged email #$msg_id"
     done
-    [[ ${#flag_done} -gt 0 ]] && _em_undo_record "unflag" "${flag_done[*]}"
+    [[ ${#flag_done} -gt 0 ]] && _em_undo_record "unflag" "${flag_done[*]}" "${FLOW_EMAIL_FOLDER:-INBOX}"
     [[ ${#flag_failed} -eq 0 ]] && return 0
     _flow_log_error "Could not unflag: ${flag_failed[*]}"
     return 1
@@ -2051,21 +2095,29 @@ _em_undo() {
     local action="${parts[1]}"
     local -a flag_done flag_failed
 
+    if [[ "$action" == (star|flag|unflag) ]]; then
+        # An ID means a message only within its own folder
+        local ids="${parts[2]}"
+        local FLOW_EMAIL_FOLDER="${(j:|:)parts[3,-1]}"
+        if [[ -z "$FLOW_EMAIL_FOLDER" ]]; then
+            _flow_log_error "Cannot tell which folder the last $action was in; nothing was changed"
+            _em_undo_clear
+            return 1
+        fi
+    fi
+
     case "$action" in
         star)
-            local ids="${parts[2]}"
             _em_star_toggle ${=ids} >/dev/null || return $?
-            [[ ${#flag_done} -gt 0 ]] && _flow_log_success "Undid star toggle: ${flag_done[*]}"
+            [[ ${#flag_done} -gt 0 ]] && _flow_log_success "Undid star toggle in ${FLOW_EMAIL_FOLDER}: ${flag_done[*]}"
             ;;
         flag)
-            local ids="${parts[2]}"
             _em_flag_each remove ${=ids}
-            [[ ${#flag_done} -gt 0 ]] && _flow_log_success "Undid flag: unflagged ${flag_done[*]}"
+            [[ ${#flag_done} -gt 0 ]] && _flow_log_success "Undid flag in ${FLOW_EMAIL_FOLDER}: unflagged ${flag_done[*]}"
             ;;
         unflag)
-            local ids="${parts[2]}"
             _em_flag_each add ${=ids}
-            [[ ${#flag_done} -gt 0 ]] && _flow_log_success "Undid unflag: re-flagged ${flag_done[*]}"
+            [[ ${#flag_done} -gt 0 ]] && _flow_log_success "Undid unflag in ${FLOW_EMAIL_FOLDER}: re-flagged ${flag_done[*]}"
             ;;
         move)
             # A Message-ID may contain the separator
@@ -2080,7 +2132,7 @@ _em_undo() {
 
     # Keep what is left, so em undo can be run again
     if [[ ${#flag_failed} -gt 0 ]]; then
-        _em_undo_record "$action" "${flag_failed[*]}"
+        _em_undo_record "$action" "${flag_failed[*]}" "$FLOW_EMAIL_FOLDER"
         _flow_log_error "Could not undo: ${flag_failed[*]}"
         return 1
     fi
@@ -2414,6 +2466,11 @@ _em_respond() {
             _flow_log_info "Generate drafts first: ${_C_CYAN}em respond${_C_NC}"
             return 0
         fi
+
+        if [[ "$dry_run" == "true" ]]; then
+            _flow_log_info "Dry run — no drafts opened"
+            return 0
+        fi
     else
         # Normal mode: classify all emails (Phase 1)
         echo ""
@@ -2494,7 +2551,7 @@ _em_respond() {
         return 0
     fi
 
-    local sent=0 skipped_drafts=0
+    local sent=0 queued=0 skipped_drafts=0 queued_text=""
     local cat draft cont
     for (( idx=1; idx <= actionable_count; idx++ )); do
         mid="${actionable_ids[$idx]}"
@@ -2538,7 +2595,7 @@ _em_respond() {
 
         case $rc in
             0) _em_cache_invalidate "$(_em_cache_msg_id "$mid" "$folder")"
-               (( ++sent )) ;;
+               if [[ "${_em_draft[queued]}" == true ]]; then (( ++queued )); else (( ++sent )); fi ;;
             2) (( ++skipped_drafts )) ;;
             130) return 130 ;;
             *) _flow_log_warning "Reply failed (rc=$rc)"
@@ -2558,9 +2615,10 @@ _em_respond() {
     done
 
     # Summary
+    (( queued )) && queued_text="${queued} queued  "
     echo ""
     echo -e "${_C_DIM}$(printf '%.0s━' {1..60})${_C_NC}"
-    echo -e "  ${_C_GREEN}${sent} replied${_C_NC}  ${_C_DIM}${skipped_drafts} skipped${_C_NC}"
+    echo -e "  ${_C_GREEN}${sent} replied${_C_NC}  ${queued_text}${_C_DIM}${skipped_drafts} skipped${_C_NC}"
 }
 
 _em_respond_help() {
@@ -2596,7 +2654,7 @@ _em_star() {
 
     local -a flag_done flag_failed
     _em_star_toggle "$@" || return $?
-    [[ ${#flag_done} -gt 0 ]] && _em_undo_record "star" "${flag_done[*]}"
+    [[ ${#flag_done} -gt 0 ]] && _em_undo_record "star" "${flag_done[*]}" "${FLOW_EMAIL_FOLDER:-INBOX}"
     [[ ${#flag_failed} -eq 0 ]] && return 0
     _flow_log_error "Could not change: ${flag_failed[*]}"
     return 1
@@ -2801,32 +2859,40 @@ _em_snooze() {
     json=$(_em_hml_list "$folder" 100) || return $?
     subject=$(print -r -- "$json" | jq -r --argjson id "$msg_id" '.[] | select(.id == $id) | .subject // "(no subject)"')
 
-    _em_snooze_move "$folder" "$msg_id" || { _flow_log_error "Email #${msg_id} was not snoozed"; return 1; }
-
-    # Ensure snooze directory exists
+    # Write the reminder first, so a file problem stops this before the move
     local snooze_dir="${HOME}/.flow/email-snooze"
-    [[ -d "$snooze_dir" ]] || mkdir -p "$snooze_dir"
-
-    local pending_file="${snooze_dir}/pending.json"
-
-    # Initialize file if needed
-    [[ -f "$pending_file" ]] || echo '[]' > "$pending_file"
-
-    # Add snooze entry
-    local now_epoch
+    local pending_file="${snooze_dir}/pending.json" now_epoch tmp_file
     now_epoch=$(date +%s)
-    local tmp_file
-    tmp_file=$(mktemp "${snooze_dir}/pending-XXXXXX.json")
-    trap "rm -f '$tmp_file'" INT TERM
-    jq --arg id "$msg_id" \
-       --arg subject "$subject" \
-       --arg folder "$folder" \
-       --argjson wake "$wake_epoch" \
-       --argjson created "$now_epoch" \
-       --arg time_spec "$time_spec" \
-       '. + [{id: $id, subject: $subject, folder: $folder, wake: $wake, created: $created, time_spec: $time_spec}]' \
-       "$pending_file" > "$tmp_file" && mv "$tmp_file" "$pending_file"
-    trap - INT TERM
+    if ! mkdir -p "$snooze_dir" || ! tmp_file=$(mktemp "${snooze_dir}/pending-XXXXXX"); then
+        _flow_log_error "Cannot write to $snooze_dir; email #${msg_id} was not snoozed"
+        return 1
+    fi
+    setopt localoptions localtraps
+    trap "command rm -f ${(q)tmp_file}" INT TERM
+    [[ -s "$pending_file" ]] || echo '[]' > "$pending_file"
+    # -s: a file with only blank lines counts as an empty list
+    local -a add_reminder=(jq -s --arg id "$msg_id" --arg subject "$subject" --arg folder "$folder"
+        --argjson wake "$wake_epoch" --argjson created "$now_epoch" --arg time_spec "$time_spec"
+        'if length == 0 then [] elif length == 1 and (.[0] | type) == "array" then .[0] else error("not a list") end
+         | . + [{id: $id, subject: $subject, folder: $folder, wake: $wake, created: $created, time_spec: $time_spec}]'
+        "$pending_file")
+    if ! "${add_reminder[@]}" > "$tmp_file"; then
+        command rm -f "$tmp_file"
+        _flow_log_error "Cannot update $pending_file; email #${msg_id} was not snoozed"
+        return 1
+    fi
+
+    if ! _em_snooze_move "$folder" "$msg_id"; then
+        command rm -f "$tmp_file"
+        _flow_log_error "Email #${msg_id} was not snoozed"
+        return 1
+    fi
+    # Add it again: another em snooze may have written the file during the move
+    if ! "${add_reminder[@]}" > "$tmp_file" || ! command mv -f "$tmp_file" "$pending_file"; then
+        command rm -f "$tmp_file"
+        _flow_log_error "Email #${msg_id} was moved to Snoozed, but its reminder was not saved"
+        return 1
+    fi
 
     echo -e "  ${_C_MAGENTA}💤${_C_NC} Snoozed #${msg_id} until ${_C_CYAN}${wake_display}${_C_NC}"
     [[ -n "$subject" ]] && print -r -- "  ${(g::)_C_DIM}${subject}${(g::)_C_NC}"
@@ -3131,14 +3197,15 @@ _em_html() {
     local html_content
     local rc
     html_content=$(_em_hml_read "$msg_id" html); rc=$?
-    (( rc == 0 )) || return $rc
+    [[ -z "$html_content" && $rc -ne 0 ]] && return $rc
     if [[ -z "$html_content" ]]; then
         _flow_log_error "No HTML content for email $msg_id"
         echo "Try: ${_C_CYAN}em read ${msg_id}${_C_NC} for plain text"
         return 1
     fi
 
-    _em_render "$html_content" "html"
+    _em_render "$html_content" "html" || return $?
+    return $rc
 }
 
 _em_attach() {
@@ -3223,25 +3290,20 @@ _em_attach_get() {
 
     _em_validate_msg_id "$msg_id" || return 1
 
-    # Path traversal protection: strip directory components and control chars
-    local safe_filename="${filename##*/}"           # strip directory components
-    safe_filename="${safe_filename//[^[:print:]]/}"  # strip control chars
-    safe_filename="${safe_filename//\.\./}"           # strip ..
-
-    if [[ -z "$safe_filename" ]]; then
-        _flow_log_error "Invalid filename after sanitization"
-        return 1
-    fi
+    # The name only picks an attachment from the list; it is never used as a path.
+    # himalaya names the saved file, and _em_hml_attachments rejects one that is
+    # outside $out_dir.
+    local shown="${filename//[[:cntrl:]]/ }"
 
     [[ -d "$out_dir" ]] || mkdir -p "$out_dir"
 
-    _flow_log_info "Downloading '$safe_filename' from email #${msg_id}..."
+    _flow_log_info "Downloading '$shown' from email #${msg_id}..."
     local saved
-    saved=$(_em_hml_attachment_download "$msg_id" "$safe_filename" "$out_dir")
+    saved=$(_em_hml_attachment_download "$msg_id" "$filename" "$out_dir")
     if [[ $? -eq 0 && -n "$saved" ]]; then
-        _flow_log_success "Saved: $saved"
+        _flow_log_success "Saved: ${saved//[^[:print:]$'\n']/ }"
     else
-        _flow_log_error "Could not save '$safe_filename' from email #${msg_id}"
+        _flow_log_error "Could not save '$shown' from email #${msg_id}"
         echo "See its attachments: ${_C_CYAN}em attach list ${msg_id}${_C_NC}"
         return 1
     fi

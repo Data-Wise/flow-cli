@@ -69,7 +69,11 @@ verdict=$(for a in "$@"; do printf '%s' "$a" | tr '\n' ' '; echo; done | awk -F 
         any = "account list"; i = 1
         while (i <= n && argv[i] ~ /^-/) {
             if (!((any SUBSEP argv[i]) in known)) fail("unexpected argument " argv[i])
-            i += (kind[any SUBSEP argv[i]] == "value") ? 2 : 1
+            if (kind[any SUBSEP argv[i]] == "value") {
+                if (i == n || argv[i+1] ~ /^-./) fail("a value is required for " argv[i])
+                i++
+            }
+            i++
         }
         g = argv[i]; if (("-" SUBSEP g) in alias) g = alias["-" SUBSEP g]
         if (!(g in group)) fail("unrecognized subcommand " g)
@@ -86,7 +90,8 @@ verdict=$(for a in "$@"; do printf '%s' "$a" | tr '\n' ' '; echo; done | awk -F 
                 if (!((c SUBSEP a) in known)) fail("unexpected argument " a)
                 name = full[c SUBSEP a]; used[c SUBSEP name] = 1
                 if (kind[c SUBSEP a] == "value") {
-                    if (!inline) { if (i == n) fail("a value is required for " a); v = argv[++i] }
+                    # Like clap, do not take the next option for the value
+                    if (!inline) { if (i == n || argv[i+1] ~ /^-./) fail("a value is required for " a); v = argv[++i] }
                     if (!value_ok(c, name, v)) fail("invalid value " v " for " name)
                 } else if (inline) fail("unexpected value for " a)
                 continue

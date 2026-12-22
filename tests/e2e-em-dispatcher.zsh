@@ -28,6 +28,8 @@ if [[ "$FLOW_TEST_REAL_HIMALAYA" != 1 || -z "$FLOW_TEST_EM_ACCOUNT" ]]; then
 fi
 export FLOW_TEST_REAL_HIMALAYA FLOW_TEST_EM_ACCOUNT
 export PATH="$SCRIPT_DIR/fixtures/himalaya/guard:$PATH"
+# Work in the sandbox folder. The guard refuses writes anywhere else.
+[[ -n "$FLOW_TEST_EM_FOLDER" ]] && export FLOW_TEST_EM_FOLDER FLOW_EMAIL_FOLDER="$FLOW_TEST_EM_FOLDER"
 
 TESTS_RUN=0
 TESTS_PASSED=0
@@ -224,7 +226,7 @@ echo "${CYAN}Section 4: Email Reading${RESET}"
 FIRST_EMAIL_ID=""
 TESTS_RUN=$((TESTS_RUN + 1))
 echo -n "  ${CYAN}[$TESTS_RUN] get first email ID...${RESET} "
-_e2e_email_data=$(timeout 15 zsh -c "FLOW_QUIET=1 FLOW_ATLAS_ENABLED=no source '$PROJECT_ROOT/flow.plugin.zsh' 2>/dev/null; _em_hml_list INBOX 1 2>/dev/null")
+_e2e_email_data=$(timeout 15 zsh -c "FLOW_QUIET=1 FLOW_ATLAS_ENABLED=no source '$PROJECT_ROOT/flow.plugin.zsh' 2>/dev/null; _em_hml_list '${FLOW_TEST_EM_FOLDER:-INBOX}' 1 2>/dev/null")
 if [[ -n "$_e2e_email_data" ]]; then
     FIRST_EMAIL_ID=$(echo "$_e2e_email_data" | jq -r '.[0].id // empty' 2>/dev/null)
 fi
@@ -500,34 +502,26 @@ test_restore_help() {
 }
 run_test "em restore --help shows usage" "test_restore_help"
 
-# Live move round-trip: move to Trash then restore — only with --send
-test_move_restore_roundtrip() {
+# Live move to the trash — only with --send. Not restored: the email gets a new
+# ID there, and the old ID may be some other email in the trash.
+test_move_to_trash() {
     if [[ "$SEND_ENABLED" != "true" ]]; then
-        echo "Live move/restore tests disabled (use --send)"
+        echo "Live move test disabled (use --send)"
         exit 77
     fi
     if [[ -z "$FIRST_EMAIL_ID" ]]; then
         echo "No email to test with"
         exit 77
     fi
-    # Move to Trash, then restore — verifies both paths work
-    # Using a known safe email (the first one)
     local move_out
-    move_out=$(em move Trash "$FIRST_EMAIL_ID" 2>&1)
+    move_out=$(em move "${FLOW_EMAIL_TRASH_FOLDER:-trash}" "$FIRST_EMAIL_ID" 2>&1)
     if [[ $? -ne 0 ]]; then
         echo "Move to Trash failed: $move_out"
         return 1
     fi
-    sleep 1
-    local restore_out
-    restore_out=$(em restore "$FIRST_EMAIL_ID" 2>&1)
-    if [[ $? -ne 0 ]]; then
-        echo "Restore from Trash failed: $restore_out"
-        return 1
-    fi
     return 0
 }
-run_test "em move + restore round-trip (destructive)" "test_move_restore_roundtrip"
+run_test "em move to trash (destructive)" "test_move_to_trash"
 
 # ══════════════════════════════════════════════════════════════
 # Section 10: Flag Operations
@@ -547,6 +541,10 @@ run_test "em flag with no args returns error" "test_flag_no_args"
 
 # Live flag round-trip: flag then unflag
 test_flag_roundtrip() {
+    if [[ -z "$FLOW_TEST_EM_FOLDER" ]]; then
+        echo "Set FLOW_TEST_EM_FOLDER to a sandbox folder"
+        exit 77
+    fi
     if [[ -z "$FIRST_EMAIL_ID" ]]; then
         echo "No email to test with"
         exit 77

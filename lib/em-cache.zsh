@@ -141,18 +141,18 @@ _em_cache_invalidate() {
 # UNDO STATE — single-step undo of the last star/flag/move action
 # ═══════════════════════════════════════════════════════════════════
 #
-# Record format (pipe-delimited, one line): action|arg1|arg2|...|ids (space-separated)
-#   star|<ids>              undo = re-toggle same ids (symmetric)
-#   flag|<ids>               undo = unflag same ids
-#   unflag|<ids>              undo = flag same ids
-#   move|<src>|<dst>|<ids>    undo = move dst->src same ids
+# Record format (pipe-delimited, one line): action|arg1|arg2|... (ids are space-separated)
+#   star|<ids>|<folder>       undo = re-toggle same ids (symmetric)
+#   flag|<ids>|<folder>       undo = unflag same ids
+#   unflag|<ids>|<folder>     undo = flag same ids
+#   move|<src>|<dst>|<ids>    undo = move dst->src; ids are Message-IDs
 #
 # Explicitly capped at one step — recording a new action overwrites the
 # previous one, no multi-level stack.
 
 _em_undo_record() {
     # Args: action, ...args, then a literal "--" separator, then ids...
-    # Simpler form used by callers: _em_undo_record "star" "$ids_string"
+    # Simpler form used by callers: _em_undo_record "star" "$ids_string" "$folder"
     #                                _em_undo_record "move" "$src" "$dst" "$ids_string"
     local action="$1"; shift
     local payload="$action"

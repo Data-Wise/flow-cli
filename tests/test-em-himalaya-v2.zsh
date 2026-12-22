@@ -676,16 +676,21 @@ attach_without_files_is_not_success() {
     want_rc 1 $rc && want_text "cannot reach" "$out" && [[ "$out" != *"saved"* ]]
 }
 calendar_reads_only_this_message() {
-    # Stands in for the binary, because the reply must name em's private folder
-    himalaya() {
-        case "$1 $2" in
-            "attachment list") print -r -- "$ATT_V3" ;;
-            "attachment download")
-                print -r -- "$*" > "$TMP/ics.args"
-                printf 'BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:Right event\nDTSTART:20261201T100000Z\nEND:VEVENT\nEND:VCALENDAR\n' > "$6/invite.ics"
-                jq -nc --arg p "$6/invite.ics" '{attachments:[{id:"2",filename:"invite.ics",mime:"text/calendar",size:3,path:$p}]}' ;;
-        esac
-    }
+    # Stands in for the stub, because the reply must name em's private folder
+    mkdir -p "$TMP/icsbin"
+    cat > "$TMP/icsbin/himalaya" <<'SH'
+#!/bin/sh
+case "$1 $2" in
+    "--version ") echo "himalaya 3.0.0" ;;
+    "attachment list") printf '%s\n' "$ATT_V3" ;;
+    "attachment download")
+        echo "$*" > "$TMP/ics.args"
+        printf 'BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:Right event\nDTSTART:20261201T100000Z\nEND:VEVENT\nEND:VCALENDAR\n' > "$6/invite.ics"
+        jq -nc --arg p "$6/invite.ics" '{attachments:[{id:"2",filename:"invite.ics",mime:"text/calendar",size:3,path:$p}]}' ;;
+esac
+SH
+    chmod +x "$TMP/icsbin/himalaya"
+    export TMP ATT_V3 PATH="$TMP/icsbin:$PATH"
     export TMPDIR="$TMP/ics"; mkdir -p "$TMPDIR"
     printf 'BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:Wrong event\nEND:VEVENT\nEND:VCALENDAR\n' > "$TMPDIR/a.ics"
     local out; out=$(em calendar 42 </dev/null 2>&1)
@@ -934,6 +939,151 @@ run_check "drafts are parsed or refused with a reason"            draft_parser
 run_check "the preview drops terminal escape codes"               preview_drops_escape_codes
 run_check "a message that cannot be read makes no draft"          missing_message_makes_no_draft
 run_check "EDITOR may hold flags or a path with spaces"           editor_command_may_have_flags
+
+# --- the right message, folder and text (Codex review of the himalaya 2/3 port) ---
+flags_take_one_id() {
+    local id
+    for id in '1:*' '1,2' '*' ''; do _em_hml_flags add "$id" seen 2>/dev/null && { echo "accepted: $id"; return 1 }; done
+    want_calls ""
+}
+undo_flag_uses_its_folder() {
+    FLOW_EMAIL_FOLDER=Work em flag 42 &>/dev/null
+    FLOW_EMAIL_FOLDER=INBOX em undo &>/dev/null || return 1
+    want_calls $'flag add -m Work -f flagged -- 42\nflag remove -m Work -f flagged -- 42' || return 1
+    # A record written before the folder was kept
+    _em_undo_record flag 42
+    local out rc; : > "$HML_STUB_LOG"; out=$(em undo 2>&1); rc=$?
+    want_rc 1 $rc && want_text "Cannot tell which folder" "$out" && want_calls "" && [[ -z "$(_em_undo_get)" ]]
+}
+undo_records_only_what_moved() {
+    canned envelope-list "$ENV_V3"
+    canned message-move '{"count":1,"queued":false,"errors":["one failed"]}' 3
+    # The second listing shows that 41 stayed
+    local n="$HML_STUB_DIR/n"
+    functions[real_list]=$functions[_em_hml_list]
+    _em_hml_list() { [[ -e "$n" ]] || { : > "$n"; real_list "$@"; return }; real_list "$@" | jq -c 'map(select(.id == 41))' }
+    em move Archive 42 41 &>/dev/null
+    [[ "$(_em_undo_get)" == "move|INBOX|Archive|m42@example.invalid" ]] || { _em_undo_get; return 1 }
+    rm -f "$n"; _em_hml_list() { [[ -e "$n" ]] && return 1; : > "$n"; real_list "$@" }
+    em move Archive 42 41 &>/dev/null
+    [[ "$(_em_undo_get)" == "move|INBOX|Archive|" ]] || { _em_undo_get; return 1 }
+    # 42 moved, and another copy of the same message stayed as 41
+    canned envelope-list "${ENV_V3/m41@/m42@}"
+    rm -f "$n"; _em_hml_list() { [[ -e "$n" ]] || { : > "$n"; real_list "$@"; return }; real_list "$@" | jq -c 'map(select(.id == 41))' }
+    em move Archive 42 &>/dev/null
+    [[ "$(_em_undo_get)" == "move|INBOX|Archive|m42@example.invalid" ]] || { _em_undo_get; return 1 }
+}
+undo_refuses_two_copies() {
+    canned envelope-list "${ENV_V3/m41@/m42@}"; canned message-move "$MOVED"
+    _em_undo_record move INBOX Work m42@example.invalid
+    local out rc; out=$(em undo 2>&1); rc=$?
+    want_rc 1 $rc && want_text "more than one copy" "$out" && want_calls 'envelope list -m Work -s 100 --has-attachment --json'
+}
+forward_checks_the_original() {
+    local v out rc now
+    printf '#!/bin/sh\ncp "$HML_STUB_DIR/later" "$HML_STUB_DIR/message-read.out"\n' > "$TMP/swap"; chmod +x "$TMP/swap"
+    for v in 2.2.1 3.0.0; do
+        use_mail $v; export EDITOR="$TMP/swap"
+        [[ $v == 2* ]] && now="$MSG_V2" || now="$MSG_V3"
+        print -r -- "${now/Budget/Payroll}" > "$HML_STUB_DIR/later"
+        out=$(_em_draft_from_message forward 42 INBOX "" --force true --to=z@example.invalid 2>&1); rc=$?
+        want_rc 1 $rc && want_text "no longer the message you previewed" "$out" && want_text "Draft kept" "$out" && want_sends "" || { echo "v$v"; return 1 }
+    done
+    # Another flag on the same message is no reason to stop
+    canned message-read "$MSG_V3"; print -r -- "$MSG_V3" | jq -c '.flags = ["seen"]' > "$HML_STUB_DIR/later"
+    out=$(_em_draft_from_message forward 42 INBOX "" --force true --to=z@example.invalid 2>&1) || { echo "$out"; return 1 }
+    [[ "$(sends)" == *"message forward --send"* ]]
+}
+no_ai_means_no_ai() {
+    use_mail
+    _em_ai_execute() { : > "$HML_STUB_DIR/ai"; echo text }
+    local out rc
+    em reply 42 --no-ai <<< n &>/dev/null; rc=$?
+    want_rc 2 $rc && want_text "message reply" "$(calls)" || return 1
+    out=$(em reply 42 --no-ai --force 2>&1); rc=$?
+    want_rc 1 $rc && want_text "nothing to send" "$out" || return 1
+    out=$(FLOW_EMAIL_AI=none; em reply 42 --prompt 'say yes' --force 2>&1); rc=$?
+    want_rc 1 $rc && want_text "--prompt needs AI" "$out" && want_sends "" || return 1
+    [[ ! -e "$HML_STUB_DIR/ai" ]] || { echo "the AI was called"; return 1 }
+}
+preview_is_complete() {
+    use_mail; canned message-reply "${DRAFT_V3/> old/$(printf 'l%s\\n' {1..40})the end}"
+    want_text "the end" "$(em reply 42 <<< n 2>&1)"
+}
+interrupted_send_is_not_a_failure() {
+    use_mail; canned message-compose '' 130
+    local out rc; out=$(em send --force a@example.invalid Subj 2>&1); rc=$?
+    want_rc 130 $rc && [[ "$out" != *"Not sent"* && "$out" != *"Email sent"* ]] || { echo "$out"; return 1 }
+}
+queued_is_not_sent() {
+    use_mail; canned message-compose '{"sent":false,"queued":true,"errors":[]}'
+    local out rc; out=$(em send --force a@example.invalid Subj 2>&1); rc=$?
+    want_rc 0 $rc && want_text "queued the message" "$out" && [[ "$out" != *"Email sent"* ]] || { echo "$out"; return 1 }
+}
+review_dry_run_opens_nothing() {
+    use_mail; canned envelope-list "$ENV_V3"
+    _em_cache_set drafts 42 "a draft"
+    local out rc; out=$(em respond --review --dry-run <<< $'y\ny' 2>&1); rc=$?
+    want_rc 0 $rc && want_text "Dry run" "$out" && [[ "$(calls)" != *"message reply"* ]] && want_sends ""
+}
+snooze_checks_its_file_first() {
+    export HOME="$TMP/snooze3"; local dir="$HOME/.flow/email-snooze"; mkdir -p "$dir"
+    canned envelope-list "$ENV_V3"; canned message-move "$MOVED"
+    local bad out rc
+    for bad in 'not json' '{"a":1}'; do
+        print -r -- "$bad" > "$dir/pending.json"
+        out=$(em snooze 42 2h 2>&1); rc=$?
+        want_rc 1 $rc && want_text "was not snoozed" "$out" && [[ "$(calls)" != *"message move"* && "$(<"$dir/pending.json")" == "$bad" ]] || { echo "$out"; calls; return 1 }
+    done
+    [[ "$(print -rl -- "$dir"/*(N:t))" == pending.json ]] || { ls "$dir"; return 1 }
+    # A blank file is an empty list, and a reminder added during the move stays
+    print > "$dir/pending.json"
+    functions[real_move]=$functions[_em_snooze_move]
+    _em_snooze_move() { real_move "$@" && echo '[{"id":"7","wake":1}]' > "$dir/pending.json" }
+    out=$(em snooze 42 2h 2>&1) && [[ "$(jq -c 'map(.id)' "$dir/pending.json")" == '["7","42"]' ]] || { echo "$out"; cat "$dir/pending.json"; return 1 }
+}
+attach_get_keeps_the_name() {
+    local dir="$TMP/dl2" name out; mkdir -p "$dir"; dir="${dir:A}"
+    canned attachment-download "{\"attachments\":[{\"id\":\"1\",\"filename\":\"x\",\"mime\":\"a/b\",\"size\":3,\"path\":\"$dir/x\"}]}"
+    for name in 'notes..v2.pdf' 'a/b.pdf'; do
+        canned attachment-list "${ATT_V3/report.pdf/$name}"
+        out=$(em attach get 42 "$name" "$dir" 2>&1) || { echo "$name: $out"; return 1 }
+    done
+    # The list shows a line break as a space
+    canned attachment-list "${ATT_V3/report.pdf/two\\nlines.pdf}"
+    out=$(em attach get 42 'two lines.pdf' "$dir" 2>&1) || { echo "$out"; return 1 }
+    [[ "$(calls | grep -c -- "attachment download -m INBOX -d $dir --json -- 42 1")" == 3 ]] || { calls; return 1 }
+    # Two names that look the same in the list: download neither
+    canned attachment-list "$(jq -c '(.. | arrays | select(length > 0 and (.[0] | type) == "object" and (.[0] | has("filename")))) |= [.[0] + {filename: "a\tb"}, .[0] + {filename: "a\nb"}]' <<< "$ATT_V3")"
+    [[ "$(_em_hml_attachment_list 42 | jq length)" == 2 ]] || { echo "bad fixture"; return 1 }
+    ! out=$(em attach get 42 'a b' "$dir" 2>&1) && [[ "$(calls | grep -c 'attachment download')" == 3 ]] || { echo "$out"; calls; return 1 }
+}
+partial_read_is_shown() {
+    canned envelope-list "$ENV_V3"; canned message-read "$(jq -c '.errors = ["one part failed"]' <<< "$MSG_V3")" 3
+    local out rc; out=$(em read 42 2>&1); rc=$?
+    want_rc 3 $rc && want_text 'path C:' "$out" && want_text "one part failed" "$out" && [[ "$out" != *'"text"'* && "$out" != *"Could not read"* ]] || { echo "$out"; return 1 }
+    canned message-read '{"text_body":null,"html_body":null}'
+    ! out=$(em read 42 2>&1) || { echo "undecodable reply accepted: $out"; return 1 }
+}
+a_function_cannot_stand_in() {
+    himalaya() { : > "$HML_STUB_DIR/function"; }
+    canned mailbox-list "$LIST_V3"; em folders &>/dev/null
+    [[ ! -e "$HML_STUB_DIR/function" ]] && want_calls 'mailbox list --json'
+}
+run_check "a flag change takes one plain id"                      flags_take_one_id
+run_check "undo of a flag goes to the folder it was set in"       undo_flag_uses_its_folder
+run_check "undo of a partial move covers only what moved"         undo_records_only_what_moved
+run_check "undo of a move refuses when there are two copies"      undo_refuses_two_copies
+run_check "forward stops if the original changed since"           forward_checks_the_original
+run_check "--no-ai makes no AI call and refuses --prompt"         no_ai_means_no_ai
+run_check "the preview shows the whole body"                      preview_is_complete
+run_check "an interrupted send exits 130, not 'not sent'"         interrupted_send_is_not_a_failure
+run_check "a queued message is not reported as sent"              queued_is_not_sent
+run_check "respond --review --dry-run opens no draft"             review_dry_run_opens_nothing
+run_check "snooze checks its reminder file before moving"         snooze_checks_its_file_first
+run_check "attach get finds names with .., / or a line break"     attach_get_keeps_the_name
+run_check "a partial read is shown and keeps exit 3"              partial_read_is_shown
+run_check "a shell function named himalaya is not used"           a_function_cannot_stand_in
 
 # --- inventory: nothing em sent above is unknown to the real binary ---
 no_rejected_calls() {
