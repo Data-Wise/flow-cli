@@ -119,6 +119,15 @@ t_no_edits() {
     done
 }
 
+t_next_steps_pr_only() {
+    # Render only the printed steps: a full run needs BSD sed, which CI lacks
+    local out; out=$(VERSION=1.2.3 bash -c "$(sed -n '/^echo "Next steps:"/,$p' "$RELEASE")" 2>&1)
+    [[ "$out" != *"git push origin main"* ]] || { echo "prints a direct push to main"; return 1 }
+    # In order: the PR to main, then the tag, then the tag push
+    [[ "$out" == *"gh pr create --base main --head dev"*"git tag -a v1.2.3 origin/main"*"git push origin v1.2.3"* ]] \
+        || { echo "$out"; return 1 }
+}
+
 run_check "current What's New passes the guard"        t_current_passes
 run_check "stale What's New is refused, both named"    t_stale_refused
 run_check "only the stale block is named"              t_one_stale_named
@@ -129,6 +138,7 @@ run_check "--check works before the version"           t_check_any_position
 run_check "FLOW_RELEASE_SKIP_GUARDS=1 overrides"       t_skip_env
 run_check "malformed version is rejected"              t_bad_version
 run_check "--check edits nothing"                      t_no_edits
+run_check "next steps go through a PR, then tag"        t_next_steps_pr_only
 
 echo ""
 echo "Passed: $CHECKS_PASSED/$CHECKS_RUN  Failed: $CHECKS_FAILED"
