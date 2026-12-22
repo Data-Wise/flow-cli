@@ -37,8 +37,10 @@ setup() {
     # Create a temp download dir for tests
     _test_tmpdir=$(mktemp -d)
 
-    # Mock himalaya
-    himalaya() { echo "mock himalaya $*"; }
+    # A stand-in himalaya on PATH that knows the real command tree
+    # (tests/fixtures/himalaya); it rejects commands himalaya does not have
+    export PATH="$PROJECT_ROOT/tests/fixtures/himalaya/bin:$PATH"
+    rehash
 }
 
 cleanup() {
@@ -78,6 +80,16 @@ local rc=$?
 assert_exit_code $rc 1 "Empty message ID should fail"
 test_pass
 
+# Before the adapter is mocked below
+test_case "Attach list reports a failed himalaya call"
+local output
+output=$(himalaya() { echo '{"error":"no such mailbox","sources":[]}'; return 1; }; _em_attach_list "42" 2>&1)
+rc=$?
+assert_exit_code $rc 1
+assert_contains "$output" "no such mailbox"
+assert_not_contains "$output" "No attachments"
+test_pass
+
 test_case "Attach list with valid ID calls himalaya adapter"
 _em_hml_attachment_list() { echo '[{"filename":"report.pdf","mime_type":"application/pdf","size":1200}]'; }
 _em_validate_msg_id() { return 0; }
@@ -101,7 +113,7 @@ _em_hml_attachment_download() {
     # Simulate downloading by creating the file
     local target_dir="$3"
     touch "${target_dir}/${2}"
-    return 0
+    echo "${target_dir}/${2}"
 }
 _em_attach_get "42" "report.pdf" "$_test_tmpdir" >/dev/null 2>&1
 local rc=$?
@@ -140,7 +152,7 @@ _em_hml_attachment_download() {
     local target_dir="$3"
     # Create file matching the sanitized name (no directory prefix)
     touch "${target_dir}/file.txt"
-    return 0
+    echo "${target_dir}/file.txt"
 }
 _em_attach_get "42" "subdir/file.txt" "$_test_tmpdir" >/dev/null 2>&1
 local rc=$?
@@ -158,21 +170,6 @@ _em_attach_get "42" "" >/dev/null 2>&1
 local rc=$?
 assert_exit_code $rc 1 "Empty filename should fail"
 test_pass
-
-# ---------------------------------------------------------------------------
-# Version-aware attachment listing
-# ---------------------------------------------------------------------------
-
-test_case "Attachment list adapts to himalaya version"
-# Contract: _em_hml_attachment_list should call himalaya with the right
-# flags depending on version (JSON output for newer versions)
-if (( ${+functions[_em_hml_attachment_list]} )); then
-    himalaya() { echo "[]"; }
-    _em_hml_attachment_list "42" 2>/dev/null
-    test_pass
-else
-    test_skip "Function not yet implemented"
-fi
 
 test_suite_end
 exit $?

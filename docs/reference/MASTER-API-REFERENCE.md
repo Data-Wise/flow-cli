@@ -6342,7 +6342,7 @@ _em_delete_folder <folder_name>
 
 #### `_em_attach_list`
 
-List attachments for an email as a formatted table.
+List attachments for an email as a formatted table. Reads the list from the himalaya attachment listing, and does not mark the email as read.
 
 **Signature:**
 
@@ -6356,10 +6356,10 @@ _em_attach_list <msg_id>
 **Output:**
 
 ```text
-#  Name              Type              Size
-─  ────────────────  ────────────────  ──────
-1  agenda.pdf        application/pdf   142 KB
-2  invite.ics        text/calendar     2 KB
+Attachments for email #42
+────────────────────────────────────────────────────────────
+  agenda.pdf                     application/pdf           142 KB
+  invite.ics                     text/calendar             2 KB
 ```
 
 ---
@@ -6573,11 +6573,11 @@ _em_hml_version
 ```
 
 **Returns:**
-- stdout - Version string (e.g., `1.0.0`) or empty string if not installed
+- stdout - Version string (e.g., `3.0.0`); empty, with exit 1, if himalaya is missing or its version cannot be read
 
 **Behavior:**
 - Parses `himalaya --version` output
-- Result is cached for the session to avoid repeated subprocess calls
+- Result is cached for the session until the himalaya binary's path or file time changes
 
 ---
 
@@ -6601,8 +6601,8 @@ _em_hml_version_gte <min_version>
 **Example:**
 
 ```zsh
-if _em_hml_version_gte 1.0; then
-  # Use himalaya 1.x feature
+if _em_hml_version_gte 3.0; then
+  # Use himalaya 3.x feature
 fi
 ```
 
@@ -6621,6 +6621,10 @@ _em_require_version <min_version> <feature_name>
 **Parameters:**
 - `$1` - Minimum version string
 - `$2` - Human-readable feature name (for error message)
+
+**Returns:**
+- `0` - Requirement met
+- `69` - himalaya is older, missing or unreadable
 
 ---
 

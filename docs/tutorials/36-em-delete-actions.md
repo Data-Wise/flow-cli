@@ -39,14 +39,14 @@ em delete 42 43 44
 
 **What happens:**
 
-- himalaya moves the message(s) to `$FLOW_EMAIL_TRASH_FOLDER`
-- Default trash folder is `Trash`
-- Exchange/Outlook accounts use `Deleted Items` — configure this with the environment variable
+- himalaya moves the message(s) to the trash folder
+- `em` asks the mail server which folder that is (`Trash`, or `Deleted Items` on Exchange/Outlook)
+- Set `FLOW_EMAIL_TRASH_FOLDER` to skip that call, or if `em` cannot find the folder
 
 **Configuration:**
 
 ```zsh
-export FLOW_EMAIL_TRASH_FOLDER=Trash           # Default
+export FLOW_EMAIL_TRASH_FOLDER=Trash
 # export FLOW_EMAIL_TRASH_FOLDER="Deleted Items"  # Exchange / Outlook
 ```
 
@@ -81,15 +81,12 @@ em delete --pick --folder Newsletters
 
 ## Step 3: Permanent Delete
 
-To permanently remove an email with no Trash recovery, use `--purge`:
+`em delete --folder "Trash" --purge` erases mail that is already in the trash folder, for good. Add IDs to erase only those. It asks you to type `yes`. From any other folder it exits 69 and tells you to delete first.
 
 ```zsh
-em delete --purge 42
+em delete --folder "Trash" --purge 42   # One email
+em delete --folder "Trash" --purge      # Everything listed there (up to 500)
 ```
-
-This bypasses the trash folder entirely. You will be prompted to type `yes` to confirm before the deletion executes.
-
-**Warning:** There is no undo for purge. The email is gone permanently. Use with extreme caution.
 
 ---
 
@@ -151,7 +148,7 @@ Restore multiple emails at once:
 em restore 42 43 44
 ```
 
-The source is always `$FLOW_EMAIL_TRASH_FOLDER` (same setting used by `em delete`).
+The source is always the trash folder that `em delete` uses.
 
 ---
 
@@ -234,7 +231,7 @@ You can also use the short alias `em ev`.
 ## Configuration Reference
 
 ```zsh
-export FLOW_EMAIL_TRASH_FOLDER=Trash    # Trash folder name
+export FLOW_EMAIL_TRASH_FOLDER=Trash    # Trash folder; unset = ask the server
 # Exchange: export FLOW_EMAIL_TRASH_FOLDER="Deleted Items"
 
 export FLOW_EMAIL_AI=claude             # AI backend: claude | gemini | none
@@ -255,7 +252,6 @@ After this tutorial, you should be able to:
 
 - [x] Soft-delete emails to Trash with `em delete <ID>`
 - [x] Use `--pick` with fzf for interactive selection
-- [x] Permanently purge an email with `--purge`
 - [x] Move emails between folders with `em move <FOLDER> <ID>`
 - [x] Restore emails from Trash with `em restore <ID>`
 - [x] Flag and unflag emails with `em flag` / `em unflag`
@@ -268,11 +264,11 @@ After this tutorial, you should be able to:
 
 ### Can I undo a delete?
 
-Yes, as long as you did not use `--purge`. A soft delete moves the message to Trash. Run `em restore <ID>` to move it back to INBOX, or `em restore <ID> --to <FOLDER>` to restore to a specific folder.
+Yes. `em delete` moves the message to Trash. Run `em restore <ID>` to move it back to INBOX, or `em restore <ID> --to <FOLDER>` to restore to a specific folder.
 
 ### Does `--purge` really delete permanently?
 
-Yes. `--purge` bypasses the Trash folder and removes the message directly via himalaya. There is no recovery path. The command requires typing `yes` at the confirmation prompt to prevent accidental use.
+Yes. It works only on mail already in the trash folder and only after you type `yes`; nothing can bring that mail back.
 
 ### What AI backend is used for `em todo` and `em event`?
 

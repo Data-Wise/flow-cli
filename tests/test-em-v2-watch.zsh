@@ -46,13 +46,15 @@ setup() {
 
     # Mock external tools using direct function definitions
     terminal-notifier() { echo "notified: $*"; }
-    himalaya() { echo "mock himalaya"; }
+    # A stand-in himalaya on PATH that knows the real command tree
+    # (tests/fixtures/himalaya); it rejects commands himalaya does not have
+    export PATH="$PROJECT_ROOT/tests/fixtures/himalaya/bin:$PATH"
+    rehash
 }
 
 cleanup() {
     reset_mocks
     unset -f terminal-notifier 2>/dev/null
-    unset -f himalaya 2>/dev/null
     [[ -n "$_test_tmpdir" && -d "$_test_tmpdir" ]] && rm -rf "$_test_tmpdir"
 }
 trap cleanup EXIT

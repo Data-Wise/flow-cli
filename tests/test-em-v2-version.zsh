@@ -32,14 +32,20 @@ setup() {
 
     source "$PROJECT_ROOT/flow.plugin.zsh" 2>/dev/null
 
-    # Clear any cached version
-    unset _EM_HML_VERSION 2>/dev/null
+    # A stand-in himalaya on PATH that knows the real command tree
+    # (tests/fixtures/himalaya); it rejects commands himalaya does not have
+    export PATH="$PROJECT_ROOT/tests/fixtures/himalaya/bin:$PATH"
+    rehash
+}
+
+# Make the stub answer `himalaya --version` with this text
+himalaya_says() {
+    export HML_STUB_VERSION_TEXT="$1"
+    _em_hml_version_clear_cache
 }
 
 cleanup() {
     reset_mocks 2>/dev/null
-    unset -f himalaya 2>/dev/null
-    unset _EM_HML_VERSION 2>/dev/null
 }
 trap cleanup EXIT
 
@@ -72,57 +78,48 @@ if (( ${+functions[_em_hml_version_clear_cache]} )); then test_pass; else test_f
 # ---------------------------------------------------------------------------
 
 test_case "Parses 'himalaya 1.2.0' to '1.2.0'"
-create_mock "himalaya" 'echo "himalaya 1.2.0"'
-unset _EM_HML_VERSION 2>/dev/null
+himalaya_says "himalaya 1.2.0"
 local ver=$(_em_hml_version 2>/dev/null)
 assert_equals "$ver" "1.2.0" "Expected '1.2.0' but got '$ver'"
 test_pass
 
 test_case "Parses 'himalaya 0.9.1' to '0.9.1'"
-create_mock "himalaya" 'echo "himalaya 0.9.1"'
-unset _EM_HML_VERSION 2>/dev/null
+himalaya_says "himalaya 0.9.1"
 local ver=$(_em_hml_version 2>/dev/null)
 assert_equals "$ver" "0.9.1" "Expected '0.9.1' but got '$ver'"
 test_pass
 
-test_case "Parses version with extra text: 'himalaya 1.2.0-rc1'"
-# Define mock directly — create_mock breaks with complex bodies containing hyphens
-unset -f himalaya 2>/dev/null
-himalaya() { echo "himalaya 1.2.0-rc1"; }
-unset _EM_HML_VERSION 2>/dev/null
-local ver
-ver=$(_em_hml_version 2>/dev/null)
-local rc=$?
-# The version regex requires ^[0-9]+(\.[0-9]+)*$ — the '-rc1' suffix won't match,
-# so _em_hml_version returns 1 (non-semver). This is correct graceful behavior:
-# the function rejects versions it can't parse rather than silently using garbage.
-if (( rc != 0 )); then
-    # Parser correctly rejected non-semver suffix — graceful failure
-    test_pass
-else
-    # If it did extract, it should start with 1.2.0
-    assert_matches_pattern "$ver" "^1\.2\.0" "Expected version starting with '1.2.0'"
-    test_pass
-fi
-unset -f himalaya 2>/dev/null
+test_case "Parses himalaya 3's 'v3.0.0' with build details"
+himalaya_says "himalaya v3.0.0 +imap +smtp"
+assert_equals "$(_em_hml_version 2>/dev/null)" "3.0.0"
+test_pass
+
+test_case "Parses a pre-release: 'himalaya 2.2.0-rc1' to '2.2.0'"
+himalaya_says "himalaya 2.2.0-rc1"
+assert_equals "$(_em_hml_version 2>/dev/null)" "2.2.0"
+test_pass
+
+test_case "Rejects text that is not himalaya's version"
+himalaya_says "zsh: 3.0.0 not found"
+_em_hml_version >/dev/null 2>&1
+assert_exit_code $? 1
+test_pass
 
 # ---------------------------------------------------------------------------
 # Version caching
 # ---------------------------------------------------------------------------
 
 test_case "Caches result in \$_EM_HML_VERSION"
-create_mock "himalaya" 'echo "himalaya 1.2.0"'
-unset _EM_HML_VERSION 2>/dev/null
+himalaya_says "himalaya 1.2.0"
 _em_hml_version >/dev/null 2>&1
 assert_not_empty "$_EM_HML_VERSION" "Cache variable should be set after first call"
 test_pass
 
 test_case "Second call uses cache (himalaya not called again)"
-create_mock "himalaya" 'echo "himalaya 1.2.0"'
-unset _EM_HML_VERSION 2>/dev/null
+himalaya_says "himalaya 1.2.0"
 _em_hml_version >/dev/null 2>&1
-reset_mocks
-# Now himalaya mock is gone; if cache works, function should still return
+# A changed answer with the same binary must not be noticed
+export HML_STUB_VERSION_TEXT="himalaya 9.9.9"
 local ver=$(_em_hml_version 2>/dev/null)
 assert_equals "$ver" "1.2.0" "Should return cached version without calling himalaya"
 test_pass
@@ -138,29 +135,25 @@ test_pass
 # ---------------------------------------------------------------------------
 
 test_case "1.2.0 >= 1.0.0 returns 0 (true)"
-create_mock "himalaya" 'echo "himalaya 1.2.0"'
-unset _EM_HML_VERSION 2>/dev/null
+himalaya_says "himalaya 1.2.0"
 _em_hml_version_gte "1.0.0" 2>/dev/null
 assert_exit_code $? 0
 test_pass
 
 test_case "1.2.0 >= 2.0.0 returns 1 (false)"
-create_mock "himalaya" 'echo "himalaya 1.2.0"'
-unset _EM_HML_VERSION 2>/dev/null
+himalaya_says "himalaya 1.2.0"
 _em_hml_version_gte "2.0.0" 2>/dev/null
 assert_exit_code $? 1
 test_pass
 
 test_case "Numeric comparison: 1.10.0 >= 1.9.0 (not string compare)"
-create_mock "himalaya" 'echo "himalaya 1.10.0"'
-unset _EM_HML_VERSION 2>/dev/null
+himalaya_says "himalaya 1.10.0"
 _em_hml_version_gte "1.9.0" 2>/dev/null
 assert_exit_code $? 0 "1.10.0 should be >= 1.9.0 (numeric, not lexicographic)"
 test_pass
 
 test_case "Equal version: 1.2.0 >= 1.2.0 returns 0 (true)"
-create_mock "himalaya" 'echo "himalaya 1.2.0"'
-unset _EM_HML_VERSION 2>/dev/null
+himalaya_says "himalaya 1.2.0"
 _em_hml_version_gte "1.2.0" 2>/dev/null
 assert_exit_code $? 0
 test_pass
@@ -170,22 +163,17 @@ test_pass
 # ---------------------------------------------------------------------------
 
 test_case "_em_require_version prints error when version too low"
-# Define mock directly to avoid eval quoting issues in create_mock
-unset -f himalaya 2>/dev/null
-himalaya() { echo "himalaya 1.2.0"; }
-unset _EM_HML_VERSION 2>/dev/null
+himalaya_says "himalaya 1.2.0"
 # NOTE: 'local var=$(cmd)' always sets $? to 0 — split declaration from assignment
 local output
 output=$(_em_require_version "2.0.0" "watch" 2>&1)
 local rc=$?
-assert_exit_code $rc 1 "Should return 1 when version is too low"
+assert_exit_code $rc 69 "Should return 69 when version is too low"
 assert_contains "$output" "watch" "Error should mention the feature name"
 test_pass
-unset -f himalaya 2>/dev/null
 
 test_case "_em_require_version succeeds when version is sufficient"
-create_mock "himalaya" 'echo "himalaya 1.2.0"'
-unset _EM_HML_VERSION 2>/dev/null
+himalaya_says "himalaya 1.2.0"
 _em_require_version "1.0.0" "inbox" 2>/dev/null
 assert_exit_code $? 0
 test_pass
@@ -195,18 +183,12 @@ test_pass
 # ---------------------------------------------------------------------------
 
 test_case "Handles missing himalaya gracefully"
-# Unset the mock so himalaya command is truly missing
-unset -f himalaya 2>/dev/null
-unset _EM_HML_VERSION 2>/dev/null
-# Temporarily shadow PATH to ensure himalaya is not found
-local output=$(PATH="/nonexistent" _em_hml_version 2>&1)
-local rc=$?
-# Should fail gracefully (non-zero or empty output), not crash
-if (( rc != 0 )) || [[ -z "$output" ]]; then
-    test_pass
-else
-    test_fail "Should handle missing himalaya (got rc=$rc, output='$output')"
-fi
+_em_hml_version_clear_cache
+local output
+output=$(PATH="/nonexistent"; _em_hml_version 2>&1)
+assert_exit_code $? 1
+assert_empty "$output"
+test_pass
 
 test_suite_end
 exit $?

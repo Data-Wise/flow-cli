@@ -205,7 +205,8 @@ for f in "${EM_FILES[@]}"; do
     # Match jq calls with $var that could be filter interpolation
     # Exclude: comments, --arg/--argjson, jq internal $. refs,
     # jq -r/-e (flag not filter), and file-argument patterns
-    # (single-quoted filter followed by "$var" is a file arg, not interpolation)
+    # (single-quoted filter followed by "$var" is a file arg, not interpolation),
+    # and the adapter's constant filters ($_EM_HML_JQ_*), which hold no data
     local bad_jq=$(grep -nE '\bjq\b.*\$[a-zA-Z_]' "$f" 2>/dev/null | \
                    grep -vE '^\s*#' | \
                    grep -vE '\-\-arg' | \
@@ -213,7 +214,8 @@ for f in "${EM_FILES[@]}"; do
                    grep -vE '\$\.' | \
                    grep -vE 'jq -r' | \
                    grep -vE 'jq -e' | \
-                   grep -vE "jq .*'[^']*'.*\"\\\$")
+                   grep -vE "jq .*'[^']*'.*\"\\\$" | \
+                   grep -vE 'jq( -[A-Za-z]+)? "\$_EM_HML_JQ_[A-Z]+( [a-z]+)?"')
     [[ -n "$bad_jq" ]] && violations+="$f: $bad_jq\n"
 done
 if [[ -z "$violations" ]]; then

@@ -230,7 +230,7 @@ em delete-folder "Old Archive"
 **Solution:**
 
 ```zsh
-# See all attachments on an email (name, MIME type, size)
+# See all attachments on an email
 em attach list 77
 
 # Download a specific file by name
@@ -507,7 +507,7 @@ em folders
 
 **Explanation:**
 
-Exchange servers use `Deleted Items` instead of `Trash`. Without this variable set, `em delete` moves email to a `Trash` folder that may not exist, causing a server error. Setting `FLOW_EMAIL_TRASH_FOLDER` tells the dispatcher where to route deleted emails. Similarly, Outlook's Sent folder may be `Sent Items` rather than `Sent` — check `em folders` to confirm exact names.
+Exchange servers use `Deleted Items` instead of `Trash`. Without this variable set, `em` asks the mail server which folder is the trash, which adds a few seconds to a delete. Setting `FLOW_EMAIL_TRASH_FOLDER` skips that call, and is required if the server does not mark a trash folder. Similarly, Outlook's Sent folder may be `Sent Items` rather than `Sent` — check `em folders` to confirm exact names.
 
 Config load order: env vars → `.flow/email.conf` (project) → `$FLOW_CONFIG_DIR/email.conf` (global). Project config wins, so you can set different trash folders per project if you have multiple accounts.
 

@@ -67,6 +67,7 @@ em_calendar() {
     local rc=$?
 
     rm -f "$ics_file" 2>/dev/null
+    rmdir "${ics_file:h}" 2>/dev/null
     return $rc
 }
 
@@ -75,40 +76,32 @@ em_calendar() {
 # ═══════════════════════════════════════════════════════════════════
 
 _em_ics_extract_from_msg() {
-    # Download ICS attachment from email to temp file
+    # Download an email's calendar invite to a private temp folder
     # Args: $1 - message ID
-    # Stdout: path to temp ICS file
-    local msg_id="$1"
-    local tmpdir="${TMPDIR:-/tmp}"
-    local ics_file="${tmpdir}/flow-em-ics-${msg_id}-$$.ics"
-
-    # Download attachments via himalaya adapter
-    if ! _em_hml_attachment_download "$msg_id" "$tmpdir" 2>/dev/null; then
-        _flow_log_error "Failed to download attachments for message $msg_id"
+    # Stdout: path to the ICS file; the caller removes it and its folder
+    local msg_id="$1" json att_id
+    json=$(_em_hml_attachment_list "$msg_id") || return $?
+    att_id=$(print -r -- "$json" | jq -r '
+        [.[] | select((.filename // "" | ascii_downcase | endswith(".ics")) or .mime_type == "text/calendar")][0].id // empty')
+    if [[ -z "$att_id" ]]; then
+        _flow_log_error "No .ics attachment found in message $msg_id" >&2
         return 1
     fi
 
-    # Find the .ics file among downloaded attachments
-    local found=""
-    for f in "${tmpdir}"/flow-em-att-${msg_id}-*/*.ics "${tmpdir}"/*.ics; do
-        [[ -f "$f" ]] && found="$f" && break
-    done
-
-    if [[ -z "$found" ]]; then
-        _flow_log_error "No .ics attachment found in message $msg_id"
-        return 1
-    fi
+    local dir found
+    dir=$(mktemp -d "${TMPDIR:-/tmp}/flow-em-ics-XXXXXX") || return 1
+    found=$(_em_hml_attachments "$msg_id" "$dir" "$att_id") || { rm -rf "$dir"; return 1; }
 
     # Security: file size check
     local fsize
-    fsize=$(stat -f %z "$found" 2>/dev/null || echo 0)
+    fsize=$(wc -c < "$found") || { rm -rf "$dir"; return 1; }
     if (( fsize > _EM_ICS_MAX_SIZE )); then
-        _flow_log_error "ICS file exceeds 1MB limit (${fsize} bytes)"
-        rm -f "$found" 2>/dev/null
+        _flow_log_error "ICS file exceeds 1MB limit (${fsize// /} bytes)" >&2
+        rm -rf "$dir"
         return 1
     fi
 
-    echo "$found"
+    print -r -- "$found"
 }
 
 # ═══════════════════════════════════════════════════════════════════
@@ -272,7 +265,9 @@ _em_ics_format_dt() {
 _em_ics_display_event() {
     # Display a parsed event with colors
     # Args: $1 - name of associative array
-    local -n ev="$1" 2>/dev/null || return
+    # Copied by name: `local -n` needs a newer zsh than 5.9 and fails silently there
+    local -A ev
+    ev=("${(@Pkv)1}")
 
     local start end
     start=$(_em_ics_format_dt "${ev[dtstart]}")

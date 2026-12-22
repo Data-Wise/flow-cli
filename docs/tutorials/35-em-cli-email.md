@@ -217,7 +217,7 @@ Add any of these to your `~/.zshrc` (or `~/.config/zsh/`) to override defaults:
 export FLOW_EMAIL_AI=claude           # AI backend: claude | gemini | none
 export FLOW_EMAIL_PAGE_SIZE=25        # Default inbox page size
 export FLOW_EMAIL_FOLDER=INBOX        # Default folder
-export FLOW_EMAIL_TRASH_FOLDER=Trash  # Trash folder (Exchange: "Deleted Items")
+export FLOW_EMAIL_TRASH_FOLDER=Trash  # Trash folder; unset = ask the server
 export FLOW_EMAIL_AI_TIMEOUT=30       # AI draft timeout in seconds
 ```
 
@@ -246,7 +246,7 @@ Run `em ai toggle` to cycle through your configured backends, or set `FLOW_EMAIL
 
 ### How do I configure em for Exchange (Microsoft 365)?
 
-Exchange typically uses `"Deleted Items"` instead of `Trash` as the trash folder name. Set:
+Exchange typically uses `"Deleted Items"` instead of `Trash` as the trash folder name. `em` finds it by asking the server; to skip that call, set:
 
 ```zsh
 export FLOW_EMAIL_TRASH_FOLDER="Deleted Items"

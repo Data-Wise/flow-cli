@@ -137,7 +137,9 @@ Move email to Trash.
 Interactive multi-select delete via fzf.
 .TP
 .B --purge
-Permanent delete (requires typing "yes" to confirm).
+Erase for good, after typing "yes". Works only with
+.B --folder
+naming the trash folder; from any other folder it exits 69 and deletes nothing.
 .RE
 .TP
 .B move\fR, \fBmv \fIFOLDER\fR \fIID\fR...
@@ -197,7 +199,7 @@ List all mail folders.
 Download all attachments from an email.
 .TP
 .B attach list \fIID\fR
-Show attachment list (name, MIME type, size).
+List attachments with name, type and size.
 .TP
 .B attach get \fIID\fR \fIfile\fR
 Download a specific named attachment.
@@ -295,7 +297,8 @@ Default inbox page size (default: 25).
 Default folder (default: INBOX).
 .TP
 .B FLOW_EMAIL_TRASH_FOLDER
-Trash folder name (default: Trash; Exchange: "Deleted Items").
+Trash folder name. Unset, em asks the mail server which folder is the trash.
+Setting it (Exchange: "Deleted Items") saves that call.
 .TP
 .B FLOW_EMAIL_AI_TIMEOUT
 AI draft timeout in seconds (default: 30).

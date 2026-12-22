@@ -1301,7 +1301,7 @@ em df "Old Archive"              # alias
 ### Calendar & Attachments (v2.0)
 
 ```bash
-# List all attachments with name, MIME type, size
+# List all attachments
 em attach list 42
 
 # Download a specific attachment
@@ -1333,7 +1333,7 @@ em delete 42                     # Delete by ID (confirm [y/N])
 em del 42 43 44                  # Batch delete
 em delete --folder Spam          # Delete entire folder contents
 em delete --query "newsletter"   # Delete by search query
-em delete --purge 42             # PERMANENT delete (requires "yes")
+em delete --folder Trash --purge 42  # Erase for good (type yes)
 em delete --pick                 # fzf multi-select delete
 
 # Move & restore

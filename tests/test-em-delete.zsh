@@ -25,6 +25,8 @@ typeset -g _SAVED_HML_LIST=""
 typeset -g _SAVED_HML_SEARCH=""
 typeset -g _SAVED_HML_FLAGS=""
 typeset -g _SAVED_HML_EXPUNGE=""
+typeset -g _SAVED_HML_PURGE=""
+typeset -g _SAVED_HML_TRASH=""
 
 setup() {
     typeset -g project_root=""
@@ -49,6 +51,8 @@ setup() {
     _SAVED_HML_SEARCH="$(whence -f _em_hml_search 2>/dev/null)"
     _SAVED_HML_FLAGS="$(whence -f _em_hml_flags 2>/dev/null)"
     _SAVED_HML_EXPUNGE="$(whence -f _em_hml_expunge 2>/dev/null)"
+    _SAVED_HML_PURGE="$(whence -f _em_hml_purge 2>/dev/null)"
+    _SAVED_HML_TRASH="$(whence -f _em_hml_trash_folder 2>/dev/null)"
 
     # Always let _em_require_himalaya pass in tests
     _em_require_himalaya() { return 0; }
@@ -61,6 +65,8 @@ _restore_functions() {
     [[ -n "$_SAVED_HML_SEARCH" ]] && eval "$_SAVED_HML_SEARCH"
     [[ -n "$_SAVED_HML_FLAGS" ]] && eval "$_SAVED_HML_FLAGS"
     [[ -n "$_SAVED_HML_EXPUNGE" ]] && eval "$_SAVED_HML_EXPUNGE"
+    [[ -n "$_SAVED_HML_PURGE" ]] && eval "$_SAVED_HML_PURGE"
+    [[ -n "$_SAVED_HML_TRASH" ]] && eval "$_SAVED_HML_TRASH"
 }
 
 cleanup() {
@@ -260,79 +266,50 @@ test_delete_query_decline() {
 # Section 5: Purge Mode
 # ═══════════════════════════════════════════════════════════════
 
-test_delete_purge_requires_yes() {
-    test_case "_em_delete --purge <ID> with 'y' input does NOT purge (requires full 'yes')"
+# Purge erases for good, so it works only inside the trash folder and only
+# after a typed "yes".
+# Args: expected exit code, expected calls, answer, _em_delete arguments...
+_check_purge() {
+    local want_rc="$1" want_calls="$2" answer="$3"; shift 3
+    local calls; calls=$(mktemp) || return 1
+    _em_hml_trash_folder() { echo "Trash"; }
+    _em_hml_purge() { echo "purge $*" >> "$calls"; }
+    _em_hml_delete() { echo "delete $*" >> "$calls"; }
+    _em_hml_list() { echo '[{"id":"1","subject":"Old email A"}]'; }
+    _em_hml_search() { echo '[{"id":"1","subject":"Old email A"}]'; }
 
-    typeset -g MOCK_HML_EXPUNGE_CALLED=false
-    _em_hml_expunge() { MOCK_HML_EXPUNGE_CALLED=true; return 0; }
-    typeset -g MOCK_HML_FLAGS_CALLED=false
-    _em_hml_flags() { MOCK_HML_FLAGS_CALLED=true; return 0; }
+    _em_delete "$@" &>/dev/null <<< "$answer"
+    local rc=$? got="$(<"$calls")"
+    rm -f "$calls"
 
-    # "y" is NOT enough — purge requires the literal string "yes"
-    echo "y" | _em_delete --purge 42 &>/dev/null
-
-    if [[ "$MOCK_HML_EXPUNGE_CALLED" == false ]]; then
+    if [[ $rc -eq $want_rc && "$got" == "$want_calls" ]]; then
         test_pass
     else
-        test_fail "_em_hml_expunge was called even though only 'y' was provided (requires 'yes')"
+        test_fail "Expected exit $want_rc and '$want_calls'. rc=$rc calls='$got'"
     fi
 
     _restore_functions
     _em_require_himalaya() { return 0; }
 }
 
-test_delete_purge_full_yes() {
-    test_case "_em_delete --purge <ID> with 'yes' triggers _em_hml_flags + _em_hml_expunge"
-
-    typeset -g MOCK_HML_FLAGS_CALLED=false
-    typeset -g MOCK_HML_FLAGS_ARGS=""
-    _em_hml_flags() {
-        MOCK_HML_FLAGS_CALLED=true
-        MOCK_HML_FLAGS_ARGS="$*"
-        return 0
-    }
-    typeset -g MOCK_HML_EXPUNGE_CALLED=false
-    _em_hml_expunge() { MOCK_HML_EXPUNGE_CALLED=true; return 0; }
-
-    echo "yes" | _em_delete --purge 42 &>/dev/null
-
-    if [[ "$MOCK_HML_FLAGS_CALLED" == true && "$MOCK_HML_EXPUNGE_CALLED" == true ]]; then
-        test_pass
-    else
-        test_fail "Expected both _em_hml_flags and _em_hml_expunge called. flags=$MOCK_HML_FLAGS_CALLED expunge=$MOCK_HML_EXPUNGE_CALLED"
-    fi
-
-    _restore_functions
-    _em_require_himalaya() { return 0; }
+test_delete_purge_ids() {
+    test_case "_em_delete --purge <ID> outside the trash exits 69 and erases nothing"
+    _check_purge 69 "" yes --purge 42
 }
 
 test_delete_purge_folder() {
-    test_case "_em_delete --folder Trash --purge triggers _em_hml_expunge after 'y' then 'yes'"
+    test_case "_em_delete --folder Trash --purge erases after 'yes'"
+    _check_purge 0 "purge Trash 1" yes --folder Trash --purge
+}
 
-    # The active _em_delete implementation for --folder --purge requires two
-    # separate reads: first a [y/N] from _em_delete_confirm, then "yes" from
-    # _em_purge_confirm. We pipe both answers in sequence.
-    _em_hml_list() {
-        echo '[{"id":"1","subject":"Old email A"},{"id":"2","subject":"Old email B"}]'
-    }
-    _em_hml_flags() { return 0; }
+test_delete_purge_needs_yes() {
+    test_case "_em_delete --folder Trash --purge does nothing after 'y'"
+    _check_purge 0 "" y --folder Trash --purge
+}
 
-    # _em_hml_expunge runs in the parent shell (not in a command substitution),
-    # so MOCK_HML_EXPUNGE_CALLED propagates back correctly here.
-    typeset -g MOCK_HML_EXPUNGE_CALLED=false
-    _em_hml_expunge() { MOCK_HML_EXPUNGE_CALLED=true; return 0; }
-
-    # Feed: "y" for the first [y/N] confirm, then "yes" for the purge confirm
-    printf "y\nyes\n" | _em_delete --folder Trash --purge &>/dev/null
-
-    if [[ "$MOCK_HML_EXPUNGE_CALLED" == true ]]; then
-        test_pass
-    else
-        test_fail "_em_hml_expunge was not called — check two-step confirmation flow for --folder --purge"
-    fi
-
-    _restore_functions
-    _em_require_himalaya() { return 0; }
+test_delete_purge_query() {
+    test_case "_em_delete --query X --purge outside the trash exits 69"
+    _check_purge 69 "" yes --query newsletter --purge
 }
 
 # ═══════════════════════════════════════════════════════════════
@@ -342,22 +319,16 @@ test_delete_purge_folder() {
 test_delete_pick_requires_fzf() {
     test_case "_em_delete --pick returns error when fzf is not available"
 
-    # Temporarily shadow fzf with a function that is not found
-    local orig_path="$PATH"
-    # Override command lookup for fzf by defining a function that returns non-zero
-    # We use a subshell with a PATH that excludes fzf
+    # An empty PATH hides fzf wherever it is installed
     local output rc
     output=$(
-        # Remove fzf from PATH for this subshell
-        export PATH=$(echo "$PATH" | tr ':' '\n' | grep -v fzf | tr '\n' ':' | sed 's/:$//')
-        # Reload just enough to get _em_delete available
-        FLOW_QUIET=1 FLOW_ATLAS_ENABLED=no source "$project_root/flow.plugin.zsh" 2>/dev/null
+        PATH=/nonexistent
         _em_require_himalaya() { return 0; }
         _em_delete --pick 2>&1
     )
     rc=$?
 
-    if [[ $rc -eq 1 || "$output" == *"fzf"* || "$output" == *"required"* ]]; then
+    if [[ $rc -eq 1 && "$output" == *"fzf required"* ]]; then
         test_pass
     else
         test_fail "Expected fzf-not-found error for --pick mode, got rc=$rc output='$output'"
@@ -418,9 +389,10 @@ main() {
     echo ""
 
     echo "${CYAN}Section 5: Purge Mode${RESET}"
-    test_delete_purge_requires_yes
-    test_delete_purge_full_yes
+    test_delete_purge_ids
     test_delete_purge_folder
+    test_delete_purge_needs_yes
+    test_delete_purge_query
     echo ""
 
     echo "${CYAN}Section 6: Pick Mode (fzf)${RESET}"

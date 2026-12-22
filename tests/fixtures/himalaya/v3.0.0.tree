@@ -1,0 +1,678 @@
+version	himalaya v3.0.0 +gmail +imap +jmap +maildir +mbox +msgraph +pimdir +rustls-ring +sieve +smtp +vendored
+version	build: macos  aarch64
+version	git: unknown, rev unknown
+alias	-	msg	message
+alias	mailbox	ls	list
+alias	mailbox	new	create
+alias	mailbox	mv	rename
+alias	mailbox	rm	delete
+cmd	mailbox list	-
+opt	mailbox list	-	--counts	flag	optional	-
+opt	mailbox list	-c	--config	value	optional	-
+opt	mailbox list	-a	--account	value	optional	-
+opt	mailbox list	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	mailbox list	-	--json	flag	optional	-
+opt	mailbox list	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	mailbox list	-	--log-file	value	optional	-
+opt	mailbox list	-h	--help	flag	optional	-
+opt	mailbox list	-V	--version	flag	optional	-
+cmd	mailbox create	-
+arg	mailbox create	NAME	required	one
+opt	mailbox create	-	--parent	value	optional	-
+opt	mailbox create	-c	--config	value	optional	-
+opt	mailbox create	-a	--account	value	optional	-
+opt	mailbox create	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	mailbox create	-	--json	flag	optional	-
+opt	mailbox create	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	mailbox create	-	--log-file	value	optional	-
+opt	mailbox create	-h	--help	flag	optional	-
+opt	mailbox create	-V	--version	flag	optional	-
+cmd	mailbox rename	-
+arg	mailbox rename	MAILBOX	required	one
+arg	mailbox rename	NAME	required	one
+opt	mailbox rename	-c	--config	value	optional	-
+opt	mailbox rename	-a	--account	value	optional	-
+opt	mailbox rename	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	mailbox rename	-	--json	flag	optional	-
+opt	mailbox rename	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	mailbox rename	-	--log-file	value	optional	-
+opt	mailbox rename	-h	--help	flag	optional	-
+opt	mailbox rename	-V	--version	flag	optional	-
+cmd	mailbox delete	-
+arg	mailbox delete	MAILBOX	required	one
+opt	mailbox delete	-c	--config	value	optional	-
+opt	mailbox delete	-a	--account	value	optional	-
+opt	mailbox delete	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	mailbox delete	-	--json	flag	optional	-
+opt	mailbox delete	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	mailbox delete	-	--log-file	value	optional	-
+opt	mailbox delete	-h	--help	flag	optional	-
+opt	mailbox delete	-V	--version	flag	optional	-
+alias	envelope	ls	list
+alias	envelope	sr	search
+cmd	envelope list	-
+opt	envelope list	-m	--mailbox	value	optional	-
+opt	envelope list	-p	--page	value	optional	-
+opt	envelope list	-s	--page-size	value	optional	-
+opt	envelope list	-	--page-token	value	optional	-
+opt	envelope list	-r	--recipient	flag	optional	-
+opt	envelope list	-	--has-attachment	flag	optional	-
+opt	envelope list	-c	--config	value	optional	-
+opt	envelope list	-a	--account	value	optional	-
+opt	envelope list	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	envelope list	-	--json	flag	optional	-
+opt	envelope list	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	envelope list	-	--log-file	value	optional	-
+opt	envelope list	-h	--help	flag	optional	-
+opt	envelope list	-V	--version	flag	optional	-
+cmd	envelope search	-
+arg	envelope search	QUERY	optional	many
+opt	envelope search	-m	--mailbox	value	optional	-
+opt	envelope search	-p	--page	value	optional	-
+opt	envelope search	-s	--page-size	value	optional	-
+opt	envelope search	-	--page-token	value	optional	-
+opt	envelope search	-r	--recipient	flag	optional	-
+opt	envelope search	-	--has-attachment	flag	optional	-
+opt	envelope search	-	--sort	value	optional	newest-first,oldest-first,title,sender,relevance
+opt	envelope search	-c	--config	value	optional	-
+opt	envelope search	-a	--account	value	optional	-
+opt	envelope search	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	envelope search	-	--json	flag	optional	-
+opt	envelope search	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	envelope search	-	--log-file	value	optional	-
+opt	envelope search	-h	--help	flag	optional	-
+opt	envelope search	-V	--version	flag	optional	-
+alias	flag	rm	remove
+cmd	flag add	-
+arg	flag add	MESSAGE-IDS	required	many
+opt	flag add	-m	--mailbox	value	optional	-
+opt	flag add	-f	--flag	value	required	seen,answered,flagged,draft,important,junk
+opt	flag add	-c	--config	value	optional	-
+opt	flag add	-a	--account	value	optional	-
+opt	flag add	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	flag add	-	--json	flag	optional	-
+opt	flag add	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	flag add	-	--log-file	value	optional	-
+opt	flag add	-h	--help	flag	optional	-
+opt	flag add	-V	--version	flag	optional	-
+cmd	flag set	-
+arg	flag set	MESSAGE-IDS	required	many
+opt	flag set	-m	--mailbox	value	optional	-
+opt	flag set	-f	--flag	value	required	seen,answered,flagged,draft,important,junk
+opt	flag set	-c	--config	value	optional	-
+opt	flag set	-a	--account	value	optional	-
+opt	flag set	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	flag set	-	--json	flag	optional	-
+opt	flag set	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	flag set	-	--log-file	value	optional	-
+opt	flag set	-h	--help	flag	optional	-
+opt	flag set	-V	--version	flag	optional	-
+cmd	flag remove	-
+arg	flag remove	MESSAGE-IDS	required	many
+opt	flag remove	-m	--mailbox	value	optional	-
+opt	flag remove	-f	--flag	value	required	seen,answered,flagged,draft,important,junk
+opt	flag remove	-c	--config	value	optional	-
+opt	flag remove	-a	--account	value	optional	-
+opt	flag remove	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	flag remove	-	--json	flag	optional	-
+opt	flag remove	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	flag remove	-	--log-file	value	optional	-
+opt	flag remove	-h	--help	flag	optional	-
+opt	flag remove	-V	--version	flag	optional	-
+alias	message	write	compose
+alias	message	fwd	forward
+alias	message	save	add
+alias	message	cp	copy
+alias	message	mv	move
+alias	message	rm	delete
+cmd	message read	-
+arg	message read	MESSAGE-ID	required	one
+opt	message read	-m	--mailbox	value	optional	-
+opt	message read	-	--raw	flag	optional	-
+opt	message read	-	--seen	flag	optional	-
+opt	message read	-c	--config	value	optional	-
+opt	message read	-a	--account	value	optional	-
+opt	message read	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	message read	-	--json	flag	optional	-
+opt	message read	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	message read	-	--log-file	value	optional	-
+opt	message read	-h	--help	flag	optional	-
+opt	message read	-V	--version	flag	optional	-
+cmd	message parse	stdin
+arg	message parse	EML	optional	one
+opt	message parse	-	--part	value	optional	-
+opt	message parse	-	--section	value	optional	-
+opt	message parse	-c	--config	value	optional	-
+opt	message parse	-a	--account	value	optional	-
+opt	message parse	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	message parse	-	--json	flag	optional	-
+opt	message parse	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	message parse	-	--log-file	value	optional	-
+opt	message parse	-h	--help	flag	optional	-
+opt	message parse	-V	--version	flag	optional	-
+cmd	message compose	stdin
+opt	message compose	-	--from	value	optional	-
+opt	message compose	-t	--to	value	optional	-
+opt	message compose	-	--cc	value	optional	-
+opt	message compose	-	--bcc	value	optional	-
+opt	message compose	-s	--subject	value	optional	-
+opt	message compose	-	--body	value	optional	-
+opt	message compose	-	--body-file	value	optional	-
+opt	message compose	-	--attach	value	optional	-
+opt	message compose	-	--signature	value	optional	-
+opt	message compose	-	--signature-file	value	optional	-
+opt	message compose	-	--save	value	optional	-
+opt	message compose	-	--no-save	flag	optional	-
+opt	message compose	-	--send	flag	optional	-
+opt	message compose	-c	--config	value	optional	-
+opt	message compose	-a	--account	value	optional	-
+opt	message compose	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	message compose	-	--json	flag	optional	-
+opt	message compose	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	message compose	-	--log-file	value	optional	-
+opt	message compose	-h	--help	flag	optional	-
+opt	message compose	-V	--version	flag	optional	-
+cmd	message reply	stdin
+arg	message reply	MESSAGE-ID	required	one
+opt	message reply	-m	--mailbox	value	optional	-
+opt	message reply	-	--from	value	optional	-
+opt	message reply	-t	--to	value	optional	-
+opt	message reply	-	--cc	value	optional	-
+opt	message reply	-A	--all	flag	optional	-
+opt	message reply	-	--bcc	value	optional	-
+opt	message reply	-s	--subject	value	optional	-
+opt	message reply	-	--body	value	optional	-
+opt	message reply	-	--body-file	value	optional	-
+opt	message reply	-	--attach	value	optional	-
+opt	message reply	-	--signature	value	optional	-
+opt	message reply	-	--signature-file	value	optional	-
+opt	message reply	-P	--posting-style	value	optional	top,bottom,none
+opt	message reply	-Q	--quote-headline	value	optional	-
+opt	message reply	-	--save	value	optional	-
+opt	message reply	-	--no-save	flag	optional	-
+opt	message reply	-	--send	flag	optional	-
+opt	message reply	-c	--config	value	optional	-
+opt	message reply	-a	--account	value	optional	-
+opt	message reply	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	message reply	-	--json	flag	optional	-
+opt	message reply	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	message reply	-	--log-file	value	optional	-
+opt	message reply	-h	--help	flag	optional	-
+opt	message reply	-V	--version	flag	optional	-
+cmd	message forward	stdin
+arg	message forward	MESSAGE-ID	required	one
+opt	message forward	-m	--mailbox	value	optional	-
+opt	message forward	-	--from	value	optional	-
+opt	message forward	-t	--to	value	optional	-
+opt	message forward	-	--cc	value	optional	-
+opt	message forward	-	--bcc	value	optional	-
+opt	message forward	-s	--subject	value	optional	-
+opt	message forward	-	--body	value	optional	-
+opt	message forward	-	--body-file	value	optional	-
+opt	message forward	-	--attach	value	optional	-
+opt	message forward	-	--no-attachments	flag	optional	-
+opt	message forward	-	--signature	value	optional	-
+opt	message forward	-	--signature-file	value	optional	-
+opt	message forward	-P	--posting-style	value	optional	top,bottom,none
+opt	message forward	-Q	--quote-headline	value	optional	-
+opt	message forward	-	--save	value	optional	-
+opt	message forward	-	--no-save	flag	optional	-
+opt	message forward	-	--send	flag	optional	-
+opt	message forward	-c	--config	value	optional	-
+opt	message forward	-a	--account	value	optional	-
+opt	message forward	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	message forward	-	--json	flag	optional	-
+opt	message forward	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	message forward	-	--log-file	value	optional	-
+opt	message forward	-h	--help	flag	optional	-
+opt	message forward	-V	--version	flag	optional	-
+cmd	message send	stdin
+arg	message send	MESSAGE	optional	many
+opt	message send	-	--save	value	optional	-
+opt	message send	-	--no-save	flag	optional	-
+opt	message send	-c	--config	value	optional	-
+opt	message send	-a	--account	value	optional	-
+opt	message send	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	message send	-	--json	flag	optional	-
+opt	message send	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	message send	-	--log-file	value	optional	-
+opt	message send	-h	--help	flag	optional	-
+opt	message send	-V	--version	flag	optional	-
+cmd	message add	stdin
+arg	message add	MESSAGE	optional	many
+opt	message add	-m	--mailbox	value	required	-
+opt	message add	-f	--flag	value	optional	seen,answered,flagged,draft,important,junk
+opt	message add	-	--send	flag	optional	-
+opt	message add	-c	--config	value	optional	-
+opt	message add	-a	--account	value	optional	-
+opt	message add	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	message add	-	--json	flag	optional	-
+opt	message add	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	message add	-	--log-file	value	optional	-
+opt	message add	-h	--help	flag	optional	-
+opt	message add	-V	--version	flag	optional	-
+cmd	message copy	-
+arg	message copy	MESSAGE-IDS	required	many
+opt	message copy	-f	--from	value	optional	-
+opt	message copy	-t	--to	value	required	-
+opt	message copy	-c	--config	value	optional	-
+opt	message copy	-a	--account	value	optional	-
+opt	message copy	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	message copy	-	--json	flag	optional	-
+opt	message copy	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	message copy	-	--log-file	value	optional	-
+opt	message copy	-h	--help	flag	optional	-
+opt	message copy	-V	--version	flag	optional	-
+cmd	message move	-
+arg	message move	MESSAGE-IDS	required	many
+opt	message move	-f	--from	value	optional	-
+opt	message move	-t	--to	value	required	-
+opt	message move	-c	--config	value	optional	-
+opt	message move	-a	--account	value	optional	-
+opt	message move	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	message move	-	--json	flag	optional	-
+opt	message move	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	message move	-	--log-file	value	optional	-
+opt	message move	-h	--help	flag	optional	-
+opt	message move	-V	--version	flag	optional	-
+cmd	message delete	-
+arg	message delete	MESSAGE-IDS	required	many
+opt	message delete	-m	--mailbox	value	optional	-
+opt	message delete	-c	--config	value	optional	-
+opt	message delete	-a	--account	value	optional	-
+opt	message delete	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	message delete	-	--json	flag	optional	-
+opt	message delete	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	message delete	-	--log-file	value	optional	-
+opt	message delete	-h	--help	flag	optional	-
+opt	message delete	-V	--version	flag	optional	-
+alias	attachment	ls	list
+alias	attachment	dl	download
+cmd	attachment list	-
+arg	attachment list	MESSAGE-ID	required	one
+opt	attachment list	-m	--mailbox	value	optional	-
+opt	attachment list	-	--inline	flag	optional	-
+opt	attachment list	-c	--config	value	optional	-
+opt	attachment list	-a	--account	value	optional	-
+opt	attachment list	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	attachment list	-	--json	flag	optional	-
+opt	attachment list	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	attachment list	-	--log-file	value	optional	-
+opt	attachment list	-h	--help	flag	optional	-
+opt	attachment list	-V	--version	flag	optional	-
+cmd	attachment download	-
+arg	attachment download	MESSAGE-ID	required	one
+arg	attachment download	ATTACHMENT-ID	optional	many
+opt	attachment download	-m	--mailbox	value	optional	-
+opt	attachment download	-	--inline	flag	optional	-
+opt	attachment download	-d	--dir	value	optional	-
+opt	attachment download	-	--stdout	flag	optional	-
+opt	attachment download	-c	--config	value	optional	-
+opt	attachment download	-a	--account	value	optional	-
+opt	attachment download	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	attachment download	-	--json	flag	optional	-
+opt	attachment download	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	attachment download	-	--log-file	value	optional	-
+opt	attachment download	-h	--help	flag	optional	-
+opt	attachment download	-V	--version	flag	optional	-
+alias	account	ls	list
+cmd	account list	-
+opt	account list	-c	--config	value	optional	-
+opt	account list	-a	--account	value	optional	-
+opt	account list	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	account list	-	--json	flag	optional	-
+opt	account list	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	account list	-	--log-file	value	optional	-
+opt	account list	-h	--help	flag	optional	-
+opt	account list	-V	--version	flag	optional	-
+cmd	account check	-
+opt	account check	-c	--config	value	optional	-
+opt	account check	-a	--account	value	optional	-
+opt	account check	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	account check	-	--json	flag	optional	-
+opt	account check	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	account check	-	--log-file	value	optional	-
+opt	account check	-h	--help	flag	optional	-
+opt	account check	-V	--version	flag	optional	-
+cmd	account capability	-
+opt	account capability	-c	--config	value	optional	-
+opt	account capability	-a	--account	value	optional	-
+opt	account capability	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	account capability	-	--json	flag	optional	-
+opt	account capability	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	account capability	-	--log-file	value	optional	-
+opt	account capability	-h	--help	flag	optional	-
+opt	account capability	-V	--version	flag	optional	-
+cmd	imap id	-
+opt	imap id	-p	--parameter	value	optional	-
+opt	imap id	-c	--config	value	optional	-
+opt	imap id	-a	--account	value	optional	-
+opt	imap id	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	imap id	-	--json	flag	optional	-
+opt	imap id	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	imap id	-	--log-file	value	optional	-
+opt	imap id	-h	--help	flag	optional	-
+opt	imap id	-V	--version	flag	optional	-
+cmd	imap select	-
+arg	imap select	MAILBOX	required	one
+opt	imap select	-c	--config	value	optional	-
+opt	imap select	-a	--account	value	optional	-
+opt	imap select	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	imap select	-	--json	flag	optional	-
+opt	imap select	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	imap select	-	--log-file	value	optional	-
+opt	imap select	-h	--help	flag	optional	-
+opt	imap select	-V	--version	flag	optional	-
+cmd	imap create	-
+arg	imap create	MAILBOX	required	one
+opt	imap create	-c	--config	value	optional	-
+opt	imap create	-a	--account	value	optional	-
+opt	imap create	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	imap create	-	--json	flag	optional	-
+opt	imap create	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	imap create	-	--log-file	value	optional	-
+opt	imap create	-h	--help	flag	optional	-
+opt	imap create	-V	--version	flag	optional	-
+cmd	imap delete	-
+arg	imap delete	MAILBOX	required	one
+opt	imap delete	-c	--config	value	optional	-
+opt	imap delete	-a	--account	value	optional	-
+opt	imap delete	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	imap delete	-	--json	flag	optional	-
+opt	imap delete	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	imap delete	-	--log-file	value	optional	-
+opt	imap delete	-h	--help	flag	optional	-
+opt	imap delete	-V	--version	flag	optional	-
+cmd	imap rename	-
+arg	imap rename	MAILBOX	required	one
+arg	imap rename	TARGET	required	one
+opt	imap rename	-c	--config	value	optional	-
+opt	imap rename	-a	--account	value	optional	-
+opt	imap rename	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	imap rename	-	--json	flag	optional	-
+opt	imap rename	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	imap rename	-	--log-file	value	optional	-
+opt	imap rename	-h	--help	flag	optional	-
+opt	imap rename	-V	--version	flag	optional	-
+cmd	imap subscribe	-
+arg	imap subscribe	MAILBOX	required	one
+opt	imap subscribe	-c	--config	value	optional	-
+opt	imap subscribe	-a	--account	value	optional	-
+opt	imap subscribe	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	imap subscribe	-	--json	flag	optional	-
+opt	imap subscribe	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	imap subscribe	-	--log-file	value	optional	-
+opt	imap subscribe	-h	--help	flag	optional	-
+opt	imap subscribe	-V	--version	flag	optional	-
+cmd	imap unsubscribe	-
+arg	imap unsubscribe	MAILBOX	required	one
+opt	imap unsubscribe	-c	--config	value	optional	-
+opt	imap unsubscribe	-a	--account	value	optional	-
+opt	imap unsubscribe	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	imap unsubscribe	-	--json	flag	optional	-
+opt	imap unsubscribe	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	imap unsubscribe	-	--log-file	value	optional	-
+opt	imap unsubscribe	-h	--help	flag	optional	-
+opt	imap unsubscribe	-V	--version	flag	optional	-
+cmd	imap list	-
+opt	imap list	-A	--all	flag	optional	-
+opt	imap list	-r	--reference	value	optional	-
+opt	imap list	-p	--pattern	value	optional	-
+opt	imap list	-c	--config	value	optional	-
+opt	imap list	-a	--account	value	optional	-
+opt	imap list	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	imap list	-	--json	flag	optional	-
+opt	imap list	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	imap list	-	--log-file	value	optional	-
+opt	imap list	-h	--help	flag	optional	-
+opt	imap list	-V	--version	flag	optional	-
+cmd	imap status	-
+arg	imap status	MAILBOX	required	one
+opt	imap status	-c	--config	value	optional	-
+opt	imap status	-a	--account	value	optional	-
+opt	imap status	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	imap status	-	--json	flag	optional	-
+opt	imap status	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	imap status	-	--log-file	value	optional	-
+opt	imap status	-h	--help	flag	optional	-
+opt	imap status	-V	--version	flag	optional	-
+cmd	imap close	-
+opt	imap close	-c	--config	value	optional	-
+opt	imap close	-a	--account	value	optional	-
+opt	imap close	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	imap close	-	--json	flag	optional	-
+opt	imap close	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	imap close	-	--log-file	value	optional	-
+opt	imap close	-h	--help	flag	optional	-
+opt	imap close	-V	--version	flag	optional	-
+cmd	imap unselect	-
+opt	imap unselect	-c	--config	value	optional	-
+opt	imap unselect	-a	--account	value	optional	-
+opt	imap unselect	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	imap unselect	-	--json	flag	optional	-
+opt	imap unselect	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	imap unselect	-	--log-file	value	optional	-
+opt	imap unselect	-h	--help	flag	optional	-
+opt	imap unselect	-V	--version	flag	optional	-
+cmd	imap expunge	-
+arg	imap expunge	MAILBOX	required	one
+opt	imap expunge	-	--no-select	flag	optional	-
+opt	imap expunge	-c	--config	value	optional	-
+opt	imap expunge	-a	--account	value	optional	-
+opt	imap expunge	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	imap expunge	-	--json	flag	optional	-
+opt	imap expunge	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	imap expunge	-	--log-file	value	optional	-
+opt	imap expunge	-h	--help	flag	optional	-
+opt	imap expunge	-V	--version	flag	optional	-
+cmd	imap search	-
+opt	imap search	-m	--mailbox	value	optional	-
+opt	imap search	-	--no-select	flag	optional	-
+opt	imap search	-	--header	value	optional	-
+opt	imap search	-	--from	value	optional	-
+opt	imap search	-	--to	value	optional	-
+opt	imap search	-	--cc	value	optional	-
+opt	imap search	-	--bcc	value	optional	-
+opt	imap search	-	--subject	value	optional	-
+opt	imap search	-	--body	value	optional	-
+opt	imap search	-	--text	value	optional	-
+opt	imap search	-	--before	value	optional	-
+opt	imap search	-	--since	value	optional	-
+opt	imap search	-	--on	value	optional	-
+opt	imap search	-	--larger	value	optional	-
+opt	imap search	-	--smaller	value	optional	-
+opt	imap search	-	--seen	flag	optional	-
+opt	imap search	-	--unseen	flag	optional	-
+opt	imap search	-	--flagged	flag	optional	-
+opt	imap search	-	--unflagged	flag	optional	-
+opt	imap search	-	--answered	flag	optional	-
+opt	imap search	-	--unanswered	flag	optional	-
+opt	imap search	-c	--config	value	optional	-
+opt	imap search	-	--deleted	flag	optional	-
+opt	imap search	-a	--account	value	optional	-
+opt	imap search	-	--undeleted	flag	optional	-
+opt	imap search	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	imap search	-	--draft	flag	optional	-
+opt	imap search	-	--json	flag	optional	-
+opt	imap search	-	--undraft	flag	optional	-
+opt	imap search	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	imap search	-	--new	flag	optional	-
+opt	imap search	-	--log-file	value	optional	-
+opt	imap search	-	--old	flag	optional	-
+opt	imap search	-	--recent	flag	optional	-
+opt	imap search	-	--seq	flag	optional	-
+opt	imap search	-h	--help	flag	optional	-
+opt	imap search	-V	--version	flag	optional	-
+cmd	imap sort	-
+opt	imap sort	-m	--mailbox	value	optional	-
+opt	imap sort	-	--no-select	flag	optional	-
+opt	imap sort	-S	--sort	value	optional	date,arrival,from,to,cc,subject,size
+opt	imap sort	-r	--reverse	flag	optional	-
+opt	imap sort	-	--header	value	optional	-
+opt	imap sort	-	--from	value	optional	-
+opt	imap sort	-	--to	value	optional	-
+opt	imap sort	-	--cc	value	optional	-
+opt	imap sort	-	--bcc	value	optional	-
+opt	imap sort	-	--subject	value	optional	-
+opt	imap sort	-	--body	value	optional	-
+opt	imap sort	-	--text	value	optional	-
+opt	imap sort	-	--before	value	optional	-
+opt	imap sort	-	--since	value	optional	-
+opt	imap sort	-	--on	value	optional	-
+opt	imap sort	-	--larger	value	optional	-
+opt	imap sort	-	--smaller	value	optional	-
+opt	imap sort	-	--seen	flag	optional	-
+opt	imap sort	-	--unseen	flag	optional	-
+opt	imap sort	-	--flagged	flag	optional	-
+opt	imap sort	-	--unflagged	flag	optional	-
+opt	imap sort	-	--answered	flag	optional	-
+opt	imap sort	-c	--config	value	optional	-
+opt	imap sort	-a	--account	value	optional	-
+opt	imap sort	-	--unanswered	flag	optional	-
+opt	imap sort	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	imap sort	-	--deleted	flag	optional	-
+opt	imap sort	-	--json	flag	optional	-
+opt	imap sort	-	--undeleted	flag	optional	-
+opt	imap sort	-	--draft	flag	optional	-
+opt	imap sort	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	imap sort	-	--log-file	value	optional	-
+opt	imap sort	-	--undraft	flag	optional	-
+opt	imap sort	-	--new	flag	optional	-
+opt	imap sort	-	--old	flag	optional	-
+opt	imap sort	-	--recent	flag	optional	-
+opt	imap sort	-	--seq	flag	optional	-
+opt	imap sort	-h	--help	flag	optional	-
+opt	imap sort	-V	--version	flag	optional	-
+cmd	imap thread	-
+opt	imap thread	-m	--mailbox	value	optional	-
+opt	imap thread	-	--no-select	flag	optional	-
+opt	imap thread	-A	--algorithm	value	optional	references,orderedsubject
+opt	imap thread	-	--header	value	optional	-
+opt	imap thread	-	--from	value	optional	-
+opt	imap thread	-	--to	value	optional	-
+opt	imap thread	-	--cc	value	optional	-
+opt	imap thread	-	--bcc	value	optional	-
+opt	imap thread	-	--subject	value	optional	-
+opt	imap thread	-	--body	value	optional	-
+opt	imap thread	-	--text	value	optional	-
+opt	imap thread	-	--before	value	optional	-
+opt	imap thread	-	--since	value	optional	-
+opt	imap thread	-	--on	value	optional	-
+opt	imap thread	-	--larger	value	optional	-
+opt	imap thread	-	--smaller	value	optional	-
+opt	imap thread	-	--seen	flag	optional	-
+opt	imap thread	-	--unseen	flag	optional	-
+opt	imap thread	-	--flagged	flag	optional	-
+opt	imap thread	-	--unflagged	flag	optional	-
+opt	imap thread	-	--answered	flag	optional	-
+opt	imap thread	-c	--config	value	optional	-
+opt	imap thread	-	--unanswered	flag	optional	-
+opt	imap thread	-a	--account	value	optional	-
+opt	imap thread	-	--deleted	flag	optional	-
+opt	imap thread	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	imap thread	-	--undeleted	flag	optional	-
+opt	imap thread	-	--draft	flag	optional	-
+opt	imap thread	-	--json	flag	optional	-
+opt	imap thread	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	imap thread	-	--undraft	flag	optional	-
+opt	imap thread	-	--log-file	value	optional	-
+opt	imap thread	-	--new	flag	optional	-
+opt	imap thread	-	--old	flag	optional	-
+opt	imap thread	-	--recent	flag	optional	-
+opt	imap thread	-	--seq	flag	optional	-
+opt	imap thread	-h	--help	flag	optional	-
+opt	imap thread	-V	--version	flag	optional	-
+cmd	imap store	-
+arg	imap store	SEQUENCE	required	one
+opt	imap store	-m	--mailbox	value	optional	-
+opt	imap store	-	--no-select	flag	optional	-
+opt	imap store	-	--action	value	optional	add,remove,set
+opt	imap store	-f	--flag	value	required	-
+opt	imap store	-	--seq	flag	optional	-
+opt	imap store	-c	--config	value	optional	-
+opt	imap store	-a	--account	value	optional	-
+opt	imap store	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	imap store	-	--json	flag	optional	-
+opt	imap store	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	imap store	-	--log-file	value	optional	-
+opt	imap store	-h	--help	flag	optional	-
+opt	imap store	-V	--version	flag	optional	-
+cmd	imap flag	-
+arg	imap flag	MAILBOX	required	one
+opt	imap flag	-c	--config	value	optional	-
+opt	imap flag	-a	--account	value	optional	-
+opt	imap flag	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	imap flag	-	--json	flag	optional	-
+opt	imap flag	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	imap flag	-	--log-file	value	optional	-
+opt	imap flag	-h	--help	flag	optional	-
+opt	imap flag	-V	--version	flag	optional	-
+cmd	imap fetch	-
+arg	imap fetch	SEQUENCE	required	one
+opt	imap fetch	-m	--mailbox	value	optional	-
+opt	imap fetch	-	--no-select	flag	optional	-
+opt	imap fetch	-	--envelope	flag	optional	-
+opt	imap fetch	-	--structure	flag	optional	-
+opt	imap fetch	-	--flags	flag	optional	-
+opt	imap fetch	-	--internal-date	flag	optional	-
+opt	imap fetch	-	--size	flag	optional	-
+opt	imap fetch	-	--body	flag	optional	-
+opt	imap fetch	-	--seq	flag	optional	-
+opt	imap fetch	-c	--config	value	optional	-
+opt	imap fetch	-a	--account	value	optional	-
+opt	imap fetch	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	imap fetch	-	--json	flag	optional	-
+opt	imap fetch	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	imap fetch	-	--log-file	value	optional	-
+opt	imap fetch	-h	--help	flag	optional	-
+opt	imap fetch	-V	--version	flag	optional	-
+cmd	imap append	stdin
+arg	imap append	MAILBOX	required	one
+arg	imap append	MESSAGE	optional	many
+opt	imap append	-f	--flag	value	optional	-
+opt	imap append	-c	--config	value	optional	-
+opt	imap append	-a	--account	value	optional	-
+opt	imap append	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	imap append	-	--json	flag	optional	-
+opt	imap append	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	imap append	-	--log-file	value	optional	-
+opt	imap append	-h	--help	flag	optional	-
+opt	imap append	-V	--version	flag	optional	-
+cmd	imap copy	-
+arg	imap copy	SEQUENCE	required	one
+arg	imap copy	TARGET	required	one
+opt	imap copy	-m	--mailbox	value	optional	-
+opt	imap copy	-	--no-select	flag	optional	-
+opt	imap copy	-	--seq	flag	optional	-
+opt	imap copy	-c	--config	value	optional	-
+opt	imap copy	-a	--account	value	optional	-
+opt	imap copy	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	imap copy	-	--json	flag	optional	-
+opt	imap copy	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	imap copy	-	--log-file	value	optional	-
+opt	imap copy	-h	--help	flag	optional	-
+opt	imap copy	-V	--version	flag	optional	-
+cmd	imap move	-
+arg	imap move	SEQUENCE	required	one
+arg	imap move	TARGET	required	one
+opt	imap move	-m	--mailbox	value	optional	-
+opt	imap move	-	--no-select	flag	optional	-
+opt	imap move	-	--seq	flag	optional	-
+opt	imap move	-c	--config	value	optional	-
+opt	imap move	-a	--account	value	optional	-
+opt	imap move	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	imap move	-	--json	flag	optional	-
+opt	imap move	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	imap move	-	--log-file	value	optional	-
+opt	imap move	-h	--help	flag	optional	-
+opt	imap move	-V	--version	flag	optional	-
+cmd	imap raw	stdin
+arg	imap raw	COMMAND	optional	many
+opt	imap raw	-c	--config	value	optional	-
+opt	imap raw	-a	--account	value	optional	-
+opt	imap raw	-b	--backend	value	optional	auto,imap,jmap,gmail,msgraph,maildir,mbox,pimdir,smtp,sieve
+opt	imap raw	-	--json	flag	optional	-
+opt	imap raw	-	--log-level	value	optional	off,error,warn,info,debug,trace
+opt	imap raw	-	--log-file	value	optional	-
+opt	imap raw	-h	--help	flag	optional	-
+opt	imap raw	-V	--version	flag	optional	-

@@ -1,0 +1,63 @@
+#!/bin/sh
+# Safety wrapper for tests that run the real himalaya. Put this directory first
+# on PATH: child shells (`sh -c`, `zsh -f`) go through it too.
+#
+# Read-only commands pass. Everything else (delete, expunge, move, flags, send,
+# save, `message read --seen`, unknown commands) is refused with exit 99 unless
+# FLOW_TEST_REAL_HIMALAYA=1 and FLOW_TEST_EM_FOLDER are both set; and then the
+# folder must be named in the arguments, except for a send.
+#
+#   HML_GUARD_REAL        the real binary (default: next himalaya on PATH)
+#   FLOW_TEST_EM_ACCOUNT  account to use for every call that names none
+set -u
+
+here=$(cd "$(dirname "$0")" && pwd)
+
+refuse() {
+    echo "himalaya guard: refused: himalaya $*" >&2
+    exit 99
+}
+
+real=${HML_GUARD_REAL:-}
+if [ -z "$real" ]; then
+    old_ifs=$IFS; IFS=:
+    for d in $PATH; do
+        [ -x "$d/himalaya" ] || continue
+        [ "$(cd "$d" && pwd)" = "$here" ] && continue
+        real=$d/himalaya; break
+    done
+    IFS=$old_ifs
+fi
+[ -n "$real" ] || { echo "himalaya guard: no real himalaya on PATH" >&2; exit 127; }
+
+group='' sub='' skip=0 seen=0 send=0 named=0 account=0
+for a in "$@"; do
+    [ -n "${FLOW_TEST_EM_FOLDER:-}" ] && [ "$a" = "$FLOW_TEST_EM_FOLDER" ] && named=1
+    case $a in --seen*) seen=1 ;; --send*) send=1 ;; -a*|--account*) account=1 ;; esac
+    if [ "$skip" = 1 ]; then skip=0; continue; fi
+    [ -n "$sub" ] && continue
+    case $a in
+        -c|--config|-a|--account|-b|--backend|--log|--log-level|--log-file) skip=1 ;;
+        --json|--config=*|--account=*|--backend=*|--log=*|--log-level=*|--log-file=*) ;;
+        -h|--help|-V|--version) [ -z "$group" ] && [ $# -eq 1 ] && exec "$real" "$@" ;;
+        -*) refuse "$@" ;;
+        *) if [ -z "$group" ]; then group=$a; else sub=$a; fi ;;
+    esac
+done
+
+safe=0
+case "$group $sub" in
+    "mailbox list"|"mailbox ls"|"envelope list"|"envelope ls"|"envelope search"|"envelope sr") safe=1 ;;
+    "message read"|"msg read"|"attachment list"|"attachment ls"|"attachment download"|"attachment dl") safe=1 ;;
+    "account list"|"account ls"|"account check"|"account capability") safe=1 ;;
+    "imap id"|"imap list"|"imap status") safe=1 ;;
+    "message send"|"msg send") send=1 ;;
+esac
+[ "$seen" = 1 ] || [ "$send" = 1 ] && safe=0
+
+if [ "$safe" = 0 ]; then
+    [ "${FLOW_TEST_REAL_HIMALAYA:-}" = 1 ] && [ -n "${FLOW_TEST_EM_FOLDER:-}" ] || refuse "$@"
+    [ "$send" = 1 ] || [ "$named" = 1 ] || refuse "$@"
+fi
+[ -n "${FLOW_TEST_EM_ACCOUNT:-}" ] && [ "$account" = 0 ] && set -- -a "$FLOW_TEST_EM_ACCOUNT" "$@"
+exec "$real" "$@"

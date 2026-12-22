@@ -44,6 +44,11 @@ setup() {
 
     # Always let _em_require_himalaya pass in tests
     _em_require_himalaya() { return 0; }
+
+    # em move lists the source folder and em restore looks up the trash; neither
+    # may reach a real mailbox from here
+    _em_hml_list() { echo '[]'; }
+    _em_hml_mailboxes() { echo '{"mailboxes":[{"name":"Trash","role":"trash"}]}'; }
 }
 
 _restore_functions() {

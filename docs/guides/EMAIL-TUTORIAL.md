@@ -117,7 +117,7 @@ em doctor
 ```text
 em doctor — Email Dependency Check
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ok  himalaya             himalaya 1.0.0
+  ok  himalaya             himalaya v3.0.0
   ok  jq                   jq-1.7.1
   --- fzf (Interactive picker) brew install fzf
   --- bat (Syntax highlighting) brew install bat
@@ -1628,17 +1628,16 @@ In the picker, try:
 
 ### Step 12.7: Permanent Delete (Purge)
 
-⚠️ **Warning:** Purge is irreversible.
+`em delete --folder "Trash" --purge` erases mail that is already in the trash folder, for good. Add IDs to erase only those. It asks you to type `yes`. From any other folder it exits 69 and tells you to delete first.
 
 ```bash
-em delete --purge 42
+em delete --folder "Trash" --purge 42   # One email
+em delete --folder "Trash" --purge      # Everything listed there (up to 500)
 ```
-
-✅ **Expected:** Must type full word `yes` (not just `y`) to confirm permanent deletion.
 
 ### 💡 What You Learned
 
-- `em delete` moves to Trash (reversible), `--purge` is permanent
+- `em delete` moves to Trash (reversible); `--purge` erases mail already in the trash
 - `em move` and `em restore` manage folder organization
 - `em flag` / `em unflag` for starring important emails
 - `em todo` and `em event` use AI to extract actionable information
@@ -1761,7 +1760,7 @@ export FLOW_EMAIL_PAGE_SIZE=50
 | Command                | Purpose                          |
 | ---------------------- | -------------------------------- |
 | `em delete <ID...>`    | Move to Trash (with confirmation)|
-| `em delete --purge`    | Permanent delete (type `yes`)    |
+| `em delete --folder "Trash" --purge` | Erase mail already in the trash |
 | `em delete --folder`   | Delete all in folder             |
 | `em move <FOLDER> <ID>`| Move email to folder             |
 | `em restore <ID>`      | Restore from Trash to INBOX      |
@@ -2019,7 +2018,7 @@ After this tutorial, you should be able to:
 - [ ] Extract calendar events with AI (`em event`)
 - [ ] Use new management keybinds in `em pick`
 - [ ] Use the v2.0 two-phase safety gate (`[y/N/e]`)
-- [ ] List and download specific attachments (`em attach list`, `em attach get`)
+- [ ] Download specific attachments (`em attach get`)
 - [ ] Create and delete mail folders
 - [ ] Parse ICS calendar attachments with `em calendar`
 - [ ] Start and stop the IMAP watch background watcher

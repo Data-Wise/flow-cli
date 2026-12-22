@@ -169,7 +169,7 @@ flowchart TD
 
     subgraph "Secure Execution"
         TMPFILE["mktemp + chmod 0600<br/>trap cleanup on RETURN<br/>Finding 14"]
-        TERMINATOR["-- terminator<br/>Before all user-supplied names<br/>himalaya folder create -- NAME<br/>Finding 7"]
+        TERMINATOR["-- terminator<br/>Before all user-supplied names<br/>himalaya mailbox create -- NAME<br/>Finding 7"]
         NOTIFIER_SAFE["terminal-notifier<br/>Static -title 'New Email'<br/>Never -execute flag<br/>Watch security"]
         OSASCRIPT_ESC["osascript string escape<br/>Double-quote escaping<br/>Printable-only filter<br/>ICS calendar create"]
     end
@@ -485,7 +485,7 @@ config parser or environment, never `source`d from user files.
 | `FLOW_EMAIL_AI` | `claude` | AI backend: `claude`, `gemini`, or `none` |
 | `FLOW_EMAIL_PAGE_SIZE` | `25` | Default inbox page size |
 | `FLOW_EMAIL_FOLDER` | `INBOX` | Default mail folder |
-| `FLOW_EMAIL_TRASH_FOLDER` | `Trash` | Trash folder (Exchange: `"Deleted Items"`) |
+| `FLOW_EMAIL_TRASH_FOLDER` | unset | Trash folder (Exchange: `"Deleted Items"`); unset = the server's trash role |
 | `FLOW_EMAIL_AI_TIMEOUT` | `30` | AI draft timeout in seconds |
 | `FLOW_EMAIL_CACHE_MAX_MB` | (see cache module) | Max cache directory size |
 | `FLOW_EMAIL_CACHE_WARM` | (see cache module) | Pre-warm cache on startup |
@@ -573,6 +573,9 @@ _em_hml_attachment_list() {
 ```
 
 ### Progressive Enhancement Matrix
+
+The himalaya 1.x rows are history: `em` now needs himalaya 2.0 or newer, and attachment listing exits 69 until it is converted
+(see `docs/specs/SPEC-em-himalaya-v2-2026-12-20.md`).
 
 | Feature | Min Version | Fallback Behavior |
 |---|---|---|

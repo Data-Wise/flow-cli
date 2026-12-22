@@ -207,8 +207,8 @@ flow doctor --verbose
   ✓ radian       0.6.7
 
 📧 EMAIL (himalaya)
-  ✓ himalaya         1.1.0
-    ✓ himalaya version >= 1.0.0
+  ✓ himalaya         3.0.0
+    ✓ himalaya version >= 2.0.0
   ✓ w3m              w3m/0.5.3+git20230121  (HTML rendering)
   ✓ glow             2.1.1                  (Markdown rendering)
   ○ email-oauth2-proxy                      pip install email-oauth2-proxy
@@ -341,8 +341,8 @@ $ flow doctor --verbose
 # ... normal check output ...
 
 📧 EMAIL (himalaya)
-  ✓ himalaya         1.1.0
-    ✓ himalaya version >= 1.0.0
+  ✓ himalaya         3.0.0
+    ✓ himalaya version >= 2.0.0
   ✓ w3m              w3m/0.5.3  (HTML rendering)
   ✓ glow             2.1.1      (Markdown rendering)
 

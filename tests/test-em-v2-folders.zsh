@@ -33,13 +33,17 @@ setup() {
 
     source "$PROJECT_ROOT/flow.plugin.zsh" 2>/dev/null
 
-    # Mock himalaya directly — create_mock breaks with bodies containing double quotes
-    himalaya() { echo "mock himalaya $*"; }
+    # A stand-in himalaya on PATH that knows the real command tree
+    # (tests/fixtures/himalaya); it rejects commands himalaya does not have
+    export PATH="$PROJECT_ROOT/tests/fixtures/himalaya/bin:$PATH"
+    rehash
+    HML_STUB_LOG=$(mktemp)
+    export HML_STUB_LOG
 }
 
 cleanup() {
     reset_mocks 2>/dev/null
-    unset -f himalaya 2>/dev/null
+    [[ -n "$HML_STUB_LOG" ]] && rm -f "$HML_STUB_LOG"
 }
 trap cleanup EXIT
 
@@ -120,27 +124,20 @@ test_pass
 # Low-level wrappers use '--' separator
 # ---------------------------------------------------------------------------
 
+# The stub logs `ok` for a command himalaya has and `REJECT` for one it lacks
 test_case "_em_hml_folder_create uses '--' before folder name"
-# Re-source to ensure original functions are intact
-source "$PROJECT_ROOT/lib/em-himalaya.zsh" 2>/dev/null
-himalaya() { echo "himalaya $*"; }
-if (( ${+functions[_em_hml_folder_create]} )); then
-    local output=$(_em_hml_folder_create "TestFolder" 2>&1)
-    assert_contains "$output" "--" "Should use '--' separator before folder name"
-    test_pass
-else
-    test_skip "Function not yet implemented"
-fi
+: > "$HML_STUB_LOG"
+_em_hml_folder_create "TestFolder" 2>/dev/null
+assert_exit_code $? 0
+assert_contains "$(<$HML_STUB_LOG)" $'ok\tmailbox\tcreate\t--\tTestFolder'
+test_pass
 
 test_case "_em_hml_folder_delete uses '--' before folder name"
-if (( ${+functions[_em_hml_folder_delete]} )); then
-    himalaya() { echo "himalaya $*"; }
-    local output=$(_em_hml_folder_delete "TestFolder" 2>&1)
-    assert_contains "$output" "--" "Should use '--' separator before folder name"
-    test_pass
-else
-    test_skip "Function not yet implemented"
-fi
+: > "$HML_STUB_LOG"
+_em_hml_folder_delete "TestFolder" 2>/dev/null
+assert_exit_code $? 0
+assert_contains "$(<$HML_STUB_LOG)" $'ok\timap\tdelete\t--\tTestFolder'
+test_pass
 
 # ---------------------------------------------------------------------------
 # Edge cases

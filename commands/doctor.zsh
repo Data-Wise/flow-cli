@@ -1349,11 +1349,11 @@ _doctor_check_email() {
     hv=$(himalaya --version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1)
     _doctor_log_quiet "  ${FLOW_COLORS[success]}✓${FLOW_COLORS[reset]} himalaya ${FLOW_COLORS[muted]}${hv}${FLOW_COLORS[reset]}"
 
-    # Version >= 1.0.0
-    if (( $+functions[_em_semver_lt] )) && _em_semver_lt "${hv:-0.0.0}" "1.0.0"; then
-      _doctor_log_quiet "  ${FLOW_COLORS[warning]}△${FLOW_COLORS[reset]} himalaya version ${FLOW_COLORS[muted]}${hv} < 1.0.0 ← brew upgrade himalaya${FLOW_COLORS[reset]}"
+    # Version >= 2.0.0
+    if (( $+functions[_em_semver_lt] )) && _em_semver_lt "${hv:-0.0.0}" "2.0.0"; then
+      _doctor_log_quiet "  ${FLOW_COLORS[warning]}△${FLOW_COLORS[reset]} himalaya version ${FLOW_COLORS[muted]}${hv} < 2.0.0 ← brew upgrade himalaya${FLOW_COLORS[reset]}"
     else
-      _doctor_log_quiet "  ${FLOW_COLORS[success]}✓${FLOW_COLORS[reset]} himalaya version ${FLOW_COLORS[muted]}>= 1.0.0${FLOW_COLORS[reset]}"
+      _doctor_log_quiet "  ${FLOW_COLORS[success]}✓${FLOW_COLORS[reset]} himalaya version ${FLOW_COLORS[muted]}>= 2.0.0${FLOW_COLORS[reset]}"
     fi
   else
     _doctor_log_quiet "  ${FLOW_COLORS[error]}✗${FLOW_COLORS[reset]} himalaya ${FLOW_COLORS[muted]}← brew install himalaya${FLOW_COLORS[reset]}"
@@ -1431,19 +1431,20 @@ _doctor_email_connectivity() {
 
   # 1. Account config valid?
   local acct_out acct_rc
-  acct_out=$(timeout 5 himalaya account list 2>&1)
+  acct_out=$(timeout 5 himalaya account list --json 2>&1)
   acct_rc=$?
   if [[ $acct_rc -eq 0 ]]; then
     local acct_name
-    acct_name=$(echo "$acct_out" | grep -oE '\S+' | head -1)
+    acct_name=$(print -r -- "$acct_out" | jq -r '[(.accounts[] | select(.default)), .accounts[]][0].name // empty' 2>/dev/null)
     _doctor_log_verbose "    ${FLOW_COLORS[success]}✓${FLOW_COLORS[reset]} Account config valid ${FLOW_COLORS[muted]}(${acct_name:-default})${FLOW_COLORS[reset]}"
   else
     _doctor_log_verbose "    ${FLOW_COLORS[warning]}△${FLOW_COLORS[reset]} Account config: ${FLOW_COLORS[muted]}${acct_out:0:60}${FLOW_COLORS[reset]}"
   fi
 
   # 2. IMAP reachable? (fetch 1 envelope)
+  # An IMAP listing takes 3-7 seconds on a slow server
   local start_ts=$EPOCHREALTIME
-  if timeout 5 himalaya envelope list --page-size 1 &>/dev/null; then
+  if timeout 20 himalaya envelope list --page-size 1 &>/dev/null; then
     local elapsed
     elapsed=$(printf "%.1f" $(( EPOCHREALTIME - start_ts )))
     _doctor_log_verbose "    ${FLOW_COLORS[success]}✓${FLOW_COLORS[reset]} IMAP reachable ${FLOW_COLORS[muted]}(${elapsed}s)${FLOW_COLORS[reset]}"
@@ -1651,7 +1652,7 @@ TOML
     if [[ $? -eq 0 ]]; then
       _doctor_log_always "  ${FLOW_COLORS[success]}✓${FLOW_COLORS[reset]} Account config valid"
 
-      if timeout 5 himalaya envelope list --page-size 1 &>/dev/null; then
+      if timeout 20 himalaya envelope list --page-size 1 &>/dev/null; then
         _doctor_log_always "  ${FLOW_COLORS[success]}✓${FLOW_COLORS[reset]} IMAP connected"
         _doctor_log_always ""
         _doctor_log_always "  ${FLOW_COLORS[success]}✓ Email setup complete!${FLOW_COLORS[reset]}"
