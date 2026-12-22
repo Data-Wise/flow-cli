@@ -28,6 +28,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `em inbox` columns no longer shift for read mail, and `em calendar` shows the event it parsed
 - `flow doctor` names the default himalaya account and allows 20 seconds for the IMAP check
 - `em` shows himalaya's own error when a folder command fails, and the folder picker no longer reports a failed move as done
+- The send preview shows the whole body, not only its first lines
+- `em forward` checks the original again before sending and stops if it is not the message in the preview
+- A message that himalaya only queued is reported as queued, and an interrupted send exits 130 and says it may have gone out
+- `em reply` with `--no-ai` or `FLOW_EMAIL_AI=none` makes no AI call, and refuses `--prompt` instead of ignoring it
+- `em undo` of a flag uses the folder the flag was set in. After a move that failed partway it moves back only what moved, and it refuses when two messages share a Message-ID
+- `em respond --review --dry-run` opens no drafts
+- `em snooze` checks that it can write its list before it moves the mail
+- `em attach get` finds attachments with unusual names, and `em read` shows a partly readable message with himalaya's error
+- The `flow doctor --fix` email setup refuses values that would break the config, and keeps the old config if writing the new one fails
 - `focus`/`catch`/`crumb`/`win --help` no longer written as data (#524, #525)
 - `claude-sync` commits what it adds and skips only `flow-test-sandbox` memory directories (#529-#531)
 - Test runner prints the last 40 lines of a failing suite, and `stat` flavor detection works with uutils on Ubuntu CI (#534, #536)

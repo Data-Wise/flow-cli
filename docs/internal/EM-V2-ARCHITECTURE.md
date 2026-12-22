@@ -240,6 +240,9 @@ sequenceDiagram
     alt y
         Gate-->>Finish: 0, approved copy in $_em_draft
         Finish->>HML: _em_hml_submit(kind, ID, folder)
+        opt forward
+            HML->>Backend: message read --json (stop if the original changed)
+        end
         HML->>Backend: message compose|reply|forward --send --json --to ... --body-file
     else e
         Gate->>User: open $EDITOR, then show the draft again
@@ -460,7 +463,7 @@ files they cover.
 | `tests/test-em-v2-ics.zsh` | `_em_ics_parse`, `_em_ics_format_dt`, `_em_ics_display_event`, `_em_ics_create_event` | ICS field extraction, RFC 5545 datetime formatting (with/without Z suffix, continuation lines), display output, AppleScript event creation and escape handling |
 | `tests/test-em-v2-watch.zsh` | `_em_watch_start`, `_em_watch_stop`, `_em_watch_status`, `_em_watch_log`, `_em_watch_is_running`, `_em_watch_handle_line` | IMAP watch lifecycle, single-instance PID guard, rate limiting (10s window), subject sanitization (control chars, truncation), static notification title enforcement |
 | `tests/test-em-v2-version.zsh` | `_em_hml_version`, `_em_hml_version_gte`, `_em_require_version`, `_em_hml_version_clear_cache` | Version string parsing, semver comparison correctness (1.9 vs 1.10), cache hit/miss, cache invalidation |
-| `tests/test-em-v2-attachments.zsh` | `_em_attach_list`, `_em_attach_get`, `_em_hml_attachment_list` | Attachment listing, download, path traversal prevention, filename sanitization, version-aware himalaya integration |
+| `tests/test-em-v2-attachments.zsh` | `_em_attach_list`, `_em_attach_get`, `_em_hml_attachment_list` | Attachment listing, download, names passed to himalaya unchanged, error output |
 | `tests/test-em-v2-folders.zsh` | `_em_create_folder`, `_em_delete_folder`, `_em_hml_folder_create`, `_em_hml_folder_delete` | Folder CRUD, option injection prevention (leading dash, path separators, control chars), `--` terminator, type-to-confirm on delete |
 | `tests/dogfood-em-v2.zsh` | Full dispatcher surface | End-to-end dogfooding: real himalaya connection, real send/reply/calendar/watch flows |
 

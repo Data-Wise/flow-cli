@@ -61,6 +61,8 @@ stub_knows_version_differences() {
 stub_checks_arguments() {
     expect 2 3.0.0 imap delete && expect 2 3.0.0 imap delete a b &&
     expect 2 3.0.0 flag add 1  && expect 0 3.0.0 flag add -f seen 1 2 &&
+    expect 2 3.0.0 message read -m --json 1 && expect 2 3.0.0 -c --json mailbox list &&
+    expect 2 3.0.0 flag add -f -m INBOX 1 &&
     expect 2 3.0.0 mailbox list -b nosuch && expect 0 3.0.0 -a work mailbox list --json
 }
 stub_replays_and_logs() {
@@ -121,7 +123,32 @@ guard_needs_both_variables() {
 guard_limits_writes_to_sandbox_folder() {
     export FLOW_TEST_REAL_HIMALAYA=1 FLOW_TEST_EM_FOLDER=flow-em-test
     guard passes imap expunge flow-em-test && guard passes message delete -m flow-em-test 1 &&
-    guard blocked imap expunge INBOX && guard blocked message delete 1
+    guard blocked imap expunge INBOX && guard blocked message delete 1 &&
+    guard passes message delete --mailbox=flow-em-test -- 1 && guard passes message read --seen -m flow-em-test --json -- 1 &&
+    guard passes -a me flag add -m flow-em-test -f flagged -- 1 && guard passes mailbox create flow-em-test
+}
+guard_checks_every_folder() {
+    export FLOW_TEST_REAL_HIMALAYA=1 FLOW_TEST_EM_FOLDER=flow-em-test
+    unset FLOW_EMAIL_TRASH_FOLDER
+    local c
+    # Naming the sandbox somewhere is not enough
+    for c in "message move -f INBOX -t flow-em-test 1" "message move -t flow-em-test 1" \
+             "message move -f flow-em-test 1" "message move -f flow-em-test -t Work 1" \
+             "message mv --from=INBOX --to=flow-em-test 1" "message copy -f INBOX -t flow-em-test 1" \
+             "message move --send -f INBOX -t flow-em-test 1" \
+             "message delete -m INBOX flow-em-test" "message delete -mINBOX -m flow-em-test 1" \
+             "message delete -m flow-em-test -m INBOX 1" "message delete -- -m flow-em-test 1" \
+             "message delete -a flow-em-test 1" "message delete -m flow-em-test --x -m INBOX 1" \
+             "message read --seen flow-em-test" "flag add -m INBOX -f seen flow-em-test" \
+             "imap delete INBOX flow-em-test" "imap expunge flow-em-test INBOX" "imap expunge" \
+             "mailbox delete INBOX -a flow-em-test" "mailbox rename flow-em-test INBOX" \
+             "imap raw flow-em-test" "-a flow-em-test imap delete INBOX"; do
+        guard blocked ${=c} || return 1
+    done
+    guard passes message move -f flow-em-test -t trash --json -- 1 && guard blocked message move -f flow-em-test -t Bin 1 &&
+    guard passes message move -f flow-em-test -t flow-em-test 1 || return 1
+    export FLOW_EMAIL_TRASH_FOLDER=Bin
+    guard passes message move -f flow-em-test -t Bin 1 && guard blocked message move -f Bin -t flow-em-test 1
 }
 guard_passes_reads() {
     guard passes mailbox list --json && guard passes message read 1 &&
@@ -155,6 +182,7 @@ e2e_skips_without_opt_in() {
 run_check "guard blocks destructive, send and unknown commands"  guard_blocks_by_default
 run_check "guard needs both opt-in variables"                    guard_needs_both_variables
 run_check "guard limits writes to the sandbox folder"            guard_limits_writes_to_sandbox_folder
+run_check "guard checks every folder that is named"      guard_checks_every_folder
 run_check "guard passes read-only commands"                      guard_passes_reads
 run_check "guard holds in sh -c and zsh -f children"             guard_holds_in_child_shells
 run_check "guard adds the sandbox account"                       guard_adds_sandbox_account

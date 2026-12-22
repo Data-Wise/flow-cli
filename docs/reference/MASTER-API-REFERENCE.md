@@ -6269,7 +6269,8 @@ _em_forward <msg_id> [to] [--prompt text] [--backend name] [--force]
 #### `_em_hml_draft`
 
 Write a reply or forward draft to stdout. Nothing is sent. Call it directly, not in `$(...)`: it also
-sets `$_EM_HML_DRAFT_NOTE` (what happens to the original's attachments).
+sets `$_EM_HML_DRAFT_NOTE` (what happens to the original's attachments) and `$_EM_HML_DRAFT_SOURCE` (the
+original as himalaya returned it, without its flags).
 
 **Signature:**
 
@@ -6285,7 +6286,9 @@ _em_hml_draft <reply|forward> <msg_id> <folder> <text> [himalaya flags]
 
 #### `_em_hml_submit`
 
-Send the draft held in `$_em_draft` (filled by `_em_draft_parse`).
+Send the draft held in `$_em_draft` (filled by `_em_draft_parse`). Before a forward it reads the original
+again and stops if that differs from `$_EM_HML_DRAFT_SOURCE`. Sets `$_em_draft[queued]` when himalaya only
+queued the message.
 
 **Signature:**
 
@@ -6296,6 +6299,7 @@ _em_hml_submit <compose|reply|forward> [msg_id] [folder]
 **Returns:**
 - `0` - Sent or queued, also when only the Sent copy failed
 - `1` - Not sent
+- `130` - Interrupted; the message may have gone out
 
 ---
 

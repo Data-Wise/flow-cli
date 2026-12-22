@@ -4,12 +4,12 @@
 # ══════════════════════════════════════════════════════════════════════════════
 #
 # Purpose: Validate attachment listing, downloading, path traversal prevention,
-#          filename sanitization (inline in _em_attach_get), and version-aware
+#          names passed on unchanged by _em_attach_get, and version-aware
 #          himalaya integration.
 #
 # Functions under test:
 #   _em_attach_list            - List attachments for a message
-#   _em_attach_get             - Download a specific attachment (includes inline sanitization)
+#   _em_attach_get             - Download a specific attachment 
 #   _em_hml_attachment_list    - Version-aware himalaya attachment list
 #
 # Created: 2026-02-26 (TDD — tests first)
@@ -83,7 +83,9 @@ test_pass
 # Before the adapter is mocked below
 test_case "Attach list reports a failed himalaya call"
 local output
-output=$(himalaya() { echo '{"error":"no such mailbox","sources":[]}'; return 1; }; _em_attach_list "42" 2>&1)
+echo '{"error":"no such mailbox","sources":[]}' > "$_test_tmpdir/attachment-list.out"
+echo 1 > "$_test_tmpdir/attachment-list.rc"
+output=$(HML_STUB_DIR="$_test_tmpdir" _em_attach_list "42" 2>&1)
 rc=$?
 assert_exit_code $rc 1
 assert_contains "$output" "no such mailbox"
@@ -125,45 +127,23 @@ test_pass
 # Path traversal prevention (inline in _em_attach_get)
 # ---------------------------------------------------------------------------
 
-test_case "Path traversal '../../../etc/passwd' sanitized in attach get"
-_em_validate_msg_id() { return 0; }
-local _download_got_filename=""
-_em_hml_attachment_download() {
-    _download_got_filename="$2"
-    return 0
-}
-_em_attach_get "42" "../../../etc/passwd" "$_test_tmpdir" >/dev/null 2>&1
-local rc=$?
-# Must fail (file won't exist after download) or sanitize the filename
-# Critical: must NOT contain path traversal in the resolved filename
-if [[ "$_download_got_filename" == *".."* ]]; then
-    test_fail "Path traversal not stripped from filename passed to download"
-else
-    # rc=1 means file not found after download (expected: sanitized name doesn't match)
-    assert_exit_code $rc 1 "Should fail: sanitized filename won't match downloaded files"
-    test_pass
-fi
+# The name only picks an attachment; himalaya names the saved file, and the
+# adapter refuses a path outside the folder (tests/test-em-himalaya-v2.zsh)
+test_case "Attach get passes the name on unchanged, as a key"
+local _got_file="$_test_tmpdir/got" _name
+_em_hml_attachment_download() { print -r -- "$2" > "$_got_file"; echo "$3/saved"; }
+for _name in "../../../etc/passwd" "subdir/file.txt" "notes..v2.pdf"; do
+    _em_attach_get "42" "$_name" "$_test_tmpdir" >/dev/null 2>&1
+    assert_exit_code $? 0
+    assert_equals "$(<"$_got_file")" "$_name"
+done
+test_pass
 
-test_case "Directory components stripped from filename in attach get"
-_em_validate_msg_id() { return 0; }
-local _strip_got_filename=""
-_em_hml_attachment_download() {
-    _strip_got_filename="$2"
-    local target_dir="$3"
-    # Create file matching the sanitized name (no directory prefix)
-    touch "${target_dir}/file.txt"
-    echo "${target_dir}/file.txt"
-}
-_em_attach_get "42" "subdir/file.txt" "$_test_tmpdir" >/dev/null 2>&1
-local rc=$?
-# Verify directory component was stripped before passing to download
-if [[ "$_strip_got_filename" == *"/"* ]]; then
-    test_fail "Directory components should be stripped: got '$_strip_got_filename'"
-else
-    assert_exit_code $rc 0 "Should succeed with sanitized filename"
-    test_pass
-fi
-rm -f "$_test_tmpdir/file.txt" 2>/dev/null
+test_case "Attach get fails when nothing was saved"
+_em_hml_attachment_download() { return 0; }
+_em_attach_get "42" "../../../etc/passwd" "$_test_tmpdir" >/dev/null 2>&1
+assert_exit_code $? 1
+test_pass
 
 test_case "Empty filename rejected by attach get"
 _em_attach_get "42" "" >/dev/null 2>&1

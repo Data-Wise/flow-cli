@@ -4,8 +4,9 @@
 #
 # Read-only commands pass. Everything else (delete, expunge, move, flags, send,
 # save, `message read --seen`, unknown commands) is refused with exit 99 unless
-# FLOW_TEST_REAL_HIMALAYA=1 and FLOW_TEST_EM_FOLDER are both set; and then the
-# folder must be named in the arguments, except for a send.
+# FLOW_TEST_REAL_HIMALAYA=1 and FLOW_TEST_EM_FOLDER are both set. Then sends
+# pass, and so do the few writes listed at the end of this file, if every folder
+# they name is that one (a message may also be moved from it to the trash).
 #
 #   HML_GUARD_REAL        the real binary (default: next himalaya on PATH)
 #   FLOW_TEST_EM_ACCOUNT  account to use for every call that names none
@@ -30,9 +31,8 @@ if [ -z "$real" ]; then
 fi
 [ -n "$real" ] || { echo "himalaya guard: no real himalaya on PATH" >&2; exit 127; }
 
-group='' sub='' skip=0 seen=0 send=0 named=0 account=0
+group='' sub='' skip=0 seen=0 send=0 account=0
 for a in "$@"; do
-    [ -n "${FLOW_TEST_EM_FOLDER:-}" ] && [ "$a" = "$FLOW_TEST_EM_FOLDER" ] && named=1
     case $a in --seen*) seen=1 ;; --send*) send=1 ;; -a*|--account*) account=1 ;; esac
     if [ "$skip" = 1 ]; then skip=0; continue; fi
     [ -n "$sub" ] && continue
@@ -55,9 +55,66 @@ case "$group $sub" in
 esac
 [ "$seen" = 1 ] || [ "$send" = 1 ] && safe=0
 
+sandbox=${FLOW_TEST_EM_FOLDER:-}
+
+# only_sandbox <from> <to> <args...>: true if the arguments name a folder and
+# every folder is the sandbox. <from> and <to> are the options that take one, as
+# "-m --mailbox" (or "- -" for none, when the plain arguments are the folders).
+# Anything this cannot read for sure is a no.
+only_sandbox() {
+    from=$1 to=$2; shift 2
+    has_from=0 has_to=0 words=0 want='' raw=0
+    for a in "$@"; do
+        opt=''
+        if [ -n "$want" ]; then
+            case $a in -*) return 1 ;; esac
+            opt=$want val=$a want=''
+        elif [ "$raw" = 1 ]; then
+            opt=word val=$a
+        else
+            case $a in
+                --) raw=1; continue ;;
+                --json|--seen|--raw) continue ;;
+                --?*=*) opt=${a%%=*} val=${a#*=} ;;
+                --?*|-?) want=$a; continue ;;
+                -*) return 1 ;;
+                *) opt=word val=$a ;;
+            esac
+        fi
+        case " $from " in *" $opt "*) [ "$val" = "$sandbox" ] || return 1; has_from=1; continue ;; esac
+        case " $to " in *" $opt "*)
+            [ "$val" = "$sandbox" ] || [ "$val" = trash ] ||
+                { [ -n "${FLOW_EMAIL_TRASH_FOLDER:-}" ] && [ "$val" = "$FLOW_EMAIL_TRASH_FOLDER" ]; } || return 1
+            has_to=1; continue ;;
+        esac
+        [ "$opt" = word ] || continue
+        [ "$from" = "- -" ] && { [ "$val" = "$sandbox" ] || return 1; }
+        words=$((words + 1))
+    done
+    [ -z "$want" ] || return 1
+    [ "$from" = "- -" ] && { [ "$words" -gt 0 ]; return; }
+    [ "$has_from" = 1 ] || return 1
+    [ "$to" = "- -" ] || [ "$has_to" = 1 ]
+}
+
+write_ok() {
+    # Drop everything up to and including the command name
+    while [ "$1" != "$group" ]; do shift; done; shift
+    while [ "$1" != "$sub" ]; do shift; done; shift
+    case "$group $sub" in
+        "message compose"|"message write"|"message reply"|"message forward"|"message fwd"|"message send") [ "$send" = 1 ] ;;
+        "message move"|"message mv"|"message copy"|"message cp") only_sandbox "-f --from" "-t --to" "$@" ;;
+        "message delete"|"message rm"|"message add"|"message save"|"message read") only_sandbox "-m --mailbox" "- -" "$@" ;;
+        "flag add"|"flag set"|"flag remove"|"flag rm") only_sandbox "-m --mailbox" "- -" "$@" ;;
+        "imap create"|"imap delete"|"imap expunge") only_sandbox "- -" "- -" "$@" ;;
+        "mailbox create"|"mailbox new"|"mailbox delete"|"mailbox rm") only_sandbox "- -" "- -" "$@" ;;
+        *) false ;;
+    esac
+}
+
 if [ "$safe" = 0 ]; then
-    [ "${FLOW_TEST_REAL_HIMALAYA:-}" = 1 ] && [ -n "${FLOW_TEST_EM_FOLDER:-}" ] || refuse "$@"
-    [ "$send" = 1 ] || [ "$named" = 1 ] || refuse "$@"
+    [ "${FLOW_TEST_REAL_HIMALAYA:-}" = 1 ] && [ -n "$sandbox" ] || refuse "$@"
+    write_ok "$@" || refuse "$@"
 fi
 [ -n "${FLOW_TEST_EM_ACCOUNT:-}" ] && [ "$account" = 0 ] && set -- -a "$FLOW_TEST_EM_ACCOUNT" "$@"
 exec "$real" "$@"
