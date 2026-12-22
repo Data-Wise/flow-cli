@@ -4,6 +4,12 @@
 # Generated: 2025-12-30
 # Converted to shared test-framework.zsh: 2026-02-16
 
+# A .zshenv that preloads flow-cli leaves DOCTOR_CACHE_DIR readonly, so setup()
+# could not point it at the sandbox. Restart once without user startup files.
+if [[ "${(t)DOCTOR_CACHE_DIR}" == *readonly* && -z "$_FLOW_TEST_REEXEC" ]]; then
+    _FLOW_TEST_REEXEC=1 exec zsh -f "${0:A}" "$@"
+fi
+
 # ============================================================================
 # FRAMEWORK
 # ============================================================================

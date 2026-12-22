@@ -180,9 +180,13 @@ fi
 test_case "atlas project list --format=names returns plain text"
 if ! skip_without_atlas; then
   local list_output
-  list_output=$(atlas project list --format=names 2>&1)
+  # stdout only, as the callers read it: atlas logs "[DEBUG scan] ..." to stderr
+  list_output=$(atlas project list --format=names 2>/dev/null)
+  local list_rc=$?
   # Must NOT start with { or [ (JSON)
-  if [[ "$list_output" == "{"* ]] || [[ "$list_output" == "["* ]]; then
+  if (( list_rc != 0 )); then
+    test_fail "project list --format=names exited $list_rc"
+  elif [[ "$list_output" == "{"* ]] || [[ "$list_output" == "["* ]]; then
     test_fail "project list --format=names returned JSON instead of plain text"
   else
     test_pass

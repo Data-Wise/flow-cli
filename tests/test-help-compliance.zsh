@@ -11,6 +11,10 @@
 #
 # ══════════════════════════════════════════════════════════════════════════════
 
+# Color is under test (rule 8). A caller's NO_COLOR makes sec/tok correctly
+# drop their colors, which would read as a compliance failure here.
+unset NO_COLOR
+
 # Test framework setup
 TESTS_RUN=0
 TESTS_PASSED=0
