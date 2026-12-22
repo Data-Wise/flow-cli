@@ -573,7 +573,7 @@ Best,
 ─────────────────────────────────────────────────────────
 
   Send this reply? [y/N/e]
-  y = send now   N = discard (default)   e = edit again
+  y = send now   N = cancel, draft saved (default)   e = edit again
 ```
 
 > **New in v2.0:** The `[y/N/e]` gate replaces the old `[y/N]` prompt. Press `e` to re-open
@@ -986,7 +986,7 @@ This is the safest way to start — see what the AI thinks before committing to 
 - `em respond -n N` processes N emails (default: 10)
 - `em respond --folder <NAME>` processes a specific folder
 - `em respond --clear` clears cached drafts (same as `em cache clear`)
-- Discarding a draft in the editor is tracked separately from sending
+- Canceling a draft at the `[y/N/e]` prompt saves it and counts as skipped, not sent
 - AI backend: claude (default) or gemini
 - Timeout: 30s default (configure with `$FLOW_EMAIL_AI_TIMEOUT`)
 

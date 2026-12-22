@@ -169,8 +169,20 @@ and `watch` entries follow the decisions below.
    `script(1)` "Discard" detection and the `return 2` contract of `_em_hml_reply`/`_em_hml_forward`
    (callers at dispatcher ~954, ~1101); that replacement is designed in slice 3, and the header `sed`
    rewrite and `_em_mml_inject_body` are re-examined against the new output.
+   **Amended 2026-12-21 (slice 3 design):**
+   - himalaya's `--json` draft becomes a plain-text file: From, To, Cc, Bcc and Subject lines, a blank line,
+     the body. The user edits it, sees the preview and answers `[y/N/e]`. The copy that was shown is parsed
+     and sent as flags, with `--posting-style none` so the original is not quoted twice. Any other header
+     is refused.
+   - Exit codes: 0 sent, 1 not sent (draft kept), 2 canceled (draft saved), 130 interrupted.
+   - himalaya exits non-zero when the mail went out but the Sent copy failed. `em` warns and counts it as
+     sent.
+   - v3 forwards attachments and flags the original as answered or forwarded. v2 does neither, and the
+     preview says how many attachments are left out.
+   - himalaya adds its configured signature only when it sends, so the preview does not show it.
 10. **Reply-all on v2.** v2 has no `--all`. `em reply --all` on v2 prints "not available on himalaya
     v2: upgrade to v3" and exits 69.
+    **As built (slice 3):** it exits before any himalaya call, so no draft is made.
 11. **Backend detection.** Prefer pinning with `-b imap` and reading himalaya's own error over parsing
     `account list`, whose row shape (name, backends with a config block, default marker) is unverified
     and does not say which backend a command uses. `himalaya json-schema` (offline, prints schemas only)

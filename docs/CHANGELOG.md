@@ -10,7 +10,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and this pro
 
 ### Fixed
 
-- `em` understands himalaya 2 and 3 version text, and `em folders`, `em create-folder` and `em delete-folder` work with both. `em delete-folder` deletes by exact name, so a mailbox alias in the himalaya config cannot send it to another folder. Replying, forwarding, sending and `em watch` are still being converted
+- `em` understands himalaya 2 and 3 version text, and `em folders`, `em create-folder` and `em delete-folder` work with both. `em delete-folder` deletes by exact name, so a mailbox alias in the himalaya config cannot send it to another folder. `em watch` is still being converted
+- `em send`, `em reply` and `em forward` work with himalaya 2 and 3. `em` opens the editor and asks before sending, and sends exactly the recipients, subject and text shown in the preview
+- `em reply --all` exits 69 on himalaya 2, which has no reply-all. Forwards on himalaya 2 leave attachments out, and the preview says so
+- A mail that went out but could not be copied to the Sent folder is reported as sent, so it is not sent twice
+- The vim modeline `em` added to drafts is no longer sent as part of the email
+- `em reply --prompt` no longer uses an older cached draft instead of the new instructions
+- `em respond --folder` replies to messages in that folder, not to the same ID in the default one
+- Backslashes in email text and AI drafts (such as `\beta`) are no longer changed
 - Listing, searching, reading, flagging, moving, deleting, restoring, snoozing and attachments in `em` work with himalaya 2 and 3, and show himalaya's own error when they fail instead of reporting success or an empty inbox
 - `em snooze` never moved the mail, because it passed the folders in the wrong order. It now moves first and records the snooze only if that worked
 - `em move`, `em restore` and `em delete` fail when himalaya reports that an ID matched nothing

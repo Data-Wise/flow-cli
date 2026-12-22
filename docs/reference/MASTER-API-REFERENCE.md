@@ -6266,33 +6266,36 @@ _em_forward <msg_id> [to] [--prompt text] [--backend name] [--force]
 
 ---
 
-#### `_em_hml_forward`
+#### `_em_hml_draft`
 
-Low-level himalaya adapter for interactive forwarding. Opens `$EDITOR` via himalaya, detects Send/Discard via `script(1)` + ZSH `always` block.
+Write a reply or forward draft to stdout. Nothing is sent. Call it directly, not in `$(...)`: it also
+sets `$_EM_HML_DRAFT_NOTE` (what happens to the original's attachments).
 
 **Signature:**
 
 ```zsh
-_em_hml_forward <msg_id> [body]
+_em_hml_draft <reply|forward> <msg_id> <folder> <text> [himalaya flags]
 ```
 
 **Returns:**
-- `0` - Sent, `1` - Error, `2` - User discarded
+- stdout - From, To, Cc, Bcc and Subject lines, a blank line, then the body
+- `0` - Success, `69` - `--all` on himalaya 2, other - himalaya's exit code
 
 ---
 
-#### `_em_hml_template_forward`
+#### `_em_hml_submit`
 
-Get forward template as MML (no `$EDITOR`, for batch/scripting).
+Send the draft held in `$_em_draft` (filled by `_em_draft_parse`).
 
 **Signature:**
 
 ```zsh
-_em_hml_template_forward <msg_id>
+_em_hml_submit <compose|reply|forward> [msg_id] [folder]
 ```
 
 **Returns:**
-- stdout - MML template with headers + forwarded content
+- `0` - Sent or queued, also when only the Sent copy failed
+- `1` - Not sent
 
 ---
 

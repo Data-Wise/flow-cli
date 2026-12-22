@@ -3438,7 +3438,7 @@ enhancement based on the installed himalaya CLI version.
 - `em delete-folder` requires typing the folder name in full.
 - Move, restore, and flag operations are immediate (reversible, no confirmation needed).
 - Listserv emails (`@LIST.*`) auto-skipped in `em respond`; warning shown if actionable.
-- Discarded drafts tracked separately from sent replies (via `script(1)` + ZSH `always` block detection).
+- A canceled draft is saved in `$FLOW_DATA_DIR/email-drafts/` and never counted as a sent reply.
 - Message IDs validated before use; folder names sanitized (IMAP-safe characters only).
 - AI extra args validated against allowlist to prevent injection.
 - 9-category AI classification: student, colleague, admin-action, scheduling,

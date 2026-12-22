@@ -163,8 +163,8 @@ flowchart TD
     end
 
     subgraph "Safety Gate (Two-Phase Send)"
-        PREVIEW["_em_confirm_send<br/>email-helpers.zsh:121<br/>Show To: / Subject: / Body preview"]
-        CONFIRM["Read [y/N] prompt<br/>Default: NO<br/>Only explicit 'y' or 'yes' sends"]
+        PREVIEW["_em_safety_gate<br/>email-dispatcher.zsh<br/>Show From / To / Cc / Bcc / Subject / body"]
+        CONFIRM["Read [y/N/e] prompt<br/>Default: NO<br/>Only explicit 'y' or 'yes' sends"]
     end
 
     subgraph "Secure Execution"
@@ -195,141 +195,86 @@ flowchart TD
 
 | Finding | Location | Mitigation |
 |---|---|---|
-| 2 | `_em_hml_reply`, `_em_hml_attachment_list` | `_em_validate_msg_id`: numeric-only regex |
+| 2 | `_em_hml_draft`, `_em_hml_attachment_list` | `_em_validate_msg_id`: numeric-only regex |
 | 3 | `_em_load_config` | `_em_parse_config_file`: line-by-line parse with 7-key allowlist |
-| 5 | `_em_hml_reply` | Body passed via temp file (`stdin`), not positional arg |
+| 5 | `_em_hml_draft`, `_em_hml_submit` | Body passed with `--body-file`, not as an argument |
 | 7 | `_em_hml_folder_create`, `_em_hml_folder_delete` | `_em_validate_folder_name` + `--` terminator |
 | 13 | `_em_ai_execute` | `_em_ai_validate_extra_args`: allowlist regex `^[-a-zA-Z0-9_ ]*$` |
-| 14 | `_em_hml_reply`, `_em_hml_forward` | `mktemp` + `chmod 0600` + ZSH `always` block (replaced `trap RETURN`) |
+| 14 | `_em_draft_file`, `_em_draft_finish` | `mktemp` (0600). Removed once sent or saved, kept after a failure or an interrupt |
 
 ---
 
 ## 4. Data Flow Diagrams
 
-### 4.1 Send Flow
+### 4.1 Send, Reply and Forward
 
-The `em send` command opens the user's `$EDITOR` with a blank MML template,
-then requires explicit confirmation before transmitting.
-
-```mermaid
-sequenceDiagram
-    participant User
-    participant Dispatcher as email-dispatcher.zsh<br/>_em_send()
-    participant Helpers as email-helpers.zsh<br/>_em_create_draft_file()
-    participant Himalaya as em-himalaya.zsh<br/>_em_hml_send()
-    participant Editor as $EDITOR (nvim)
-    participant Gate as _em_confirm_send()
-    participant Backend as himalaya CLI
-
-    User->>Dispatcher: em send [to] [subject]
-    Dispatcher->>Helpers: _em_create_draft_file(to, subject, "")
-    Helpers->>Helpers: mktemp .eml + write headers
-    Helpers-->>Dispatcher: /tmp/em-draft-XXXXXX.eml
-    Dispatcher->>Editor: open draft in $EDITOR
-    Editor-->>Dispatcher: user saves and exits
-    Dispatcher->>Gate: _em_confirm_send(draft_file)
-    Gate->>Gate: Check empty body warning
-    Gate->>Gate: Display To: / Subject: / Body (10 lines)
-    Gate->>User: "Send this email? [y/N]"
-    alt User confirms with 'y'
-        User->>Gate: y
-        Gate-->>Dispatcher: return 0
-        Dispatcher->>Himalaya: _em_hml_send(draft_content)
-        Himalaya->>Backend: himalaya message write
-        Backend-->>User: sent confirmation
-    else User cancels
-        User->>Gate: N / Enter
-        Gate->>Gate: cp draft to ~/.flow/email-drafts/
-        Gate-->>Dispatcher: return 1 (draft saved)
-    end
-```
-
-### 4.2 Reply Flow
-
-The `em reply <ID>` command reads the original message, generates an AI draft,
-opens the editor pre-populated with the draft, then requires explicit
-confirmation.
+himalaya 2 and 3 neither open an editor nor ask before sending, so `em` does both. `em send`, `em reply`
+and `em forward` differ only in where the draft comes from; `_em_draft_finish()` handles the rest.
 
 ```mermaid
 sequenceDiagram
     participant User
-    participant Dispatcher as email-dispatcher.zsh<br/>_em_reply()
+    participant Cmd as _em_send / _em_reply / _em_forward
     participant HML as em-himalaya.zsh
-    participant AI as em-ai.zsh<br/>_em_ai_query()
-    participant Cache as em-cache.zsh<br/>_em_cache_get/set()
-    participant Editor as $EDITOR (nvim)
+    participant Finish as _em_draft_finish()
+    participant Gate as _em_safety_gate()
     participant Backend as himalaya CLI
 
-    User->>Dispatcher: em reply <ID>
-    Dispatcher->>HML: _em_validate_msg_id(ID)
-    HML-->>Dispatcher: valid / error
-    Dispatcher->>HML: _em_hml_read(ID, "plain")
-    HML->>Backend: himalaya message read ID
-    Backend-->>Dispatcher: original message text
-    Dispatcher->>Cache: _em_cache_get("drafts", ID)
-    alt Cache hit
-        Cache-->>Dispatcher: cached AI draft
-    else Cache miss
-        Dispatcher->>AI: _em_ai_query("draft", prompt, original_text, backend, ID)
-        AI->>AI: _em_ai_execute(backend, prompt, input, timeout)
-        AI->>Backend: claude -p / gemini (with timeout)
-        Backend-->>AI: draft text
-        AI->>Cache: _em_cache_set("drafts", ID, draft)
-        AI-->>Dispatcher: draft text
+    User->>Cmd: em send | reply <ID> | forward <ID>
+    opt AI text (--prompt, --ai, or a reply without --no-ai)
+        Cmd->>Cmd: _em_ai_query("draft", ...)
     end
-    Dispatcher->>HML: _em_hml_template_reply(ID)
-    HML->>Backend: himalaya template reply ID
-    Backend-->>Dispatcher: MML template (headers)
-    Dispatcher->>HML: _em_mml_inject_body(template, draft)
-    HML-->>Dispatcher: complete MML with AI draft
-    Dispatcher->>HML: _em_hml_reply(ID, body, false)
-    HML->>HML: mktemp body file + chmod 0600 + trap
-    HML->>Backend: script -q LOG himalaya message reply ID < body_tmp
-    Backend->>Editor: open editor with draft
-    Editor-->>HML: user edits and sends/discards
-    HML->>HML: grep Discard from log
-    HML-->>Dispatcher: 0=sent, 1=error, 2=discarded
-```
-
-### 4.3 Forward Flow
-
-The `em forward <ID>` command supports both interactive (editor) and batch
-(`--prompt`) paths with optional AI-generated forwarding notes.
-
-```mermaid
-sequenceDiagram
-    participant User
-    participant Dispatcher as email-dispatcher.zsh<br/>_em_forward()
-    participant AI as em-ai.zsh<br/>_em_ai_query()
-    participant HML as em-himalaya.zsh
-    participant Backend as himalaya CLI
-    participant Editor as $EDITOR
-
-    User->>Dispatcher: em forward <ID> [to] [--prompt P] [--backend B]
-    Dispatcher->>Dispatcher: Parse flags: prompt_text, backend_override, force
-    Dispatcher->>Dispatcher: TTY detection (-t 0 && -t 1)
-
-    alt --prompt provided (batch path)
-        Dispatcher->>AI: _em_ai_query("draft", prompt_with_instructions, original, backend)
-        AI-->>Dispatcher: AI forwarding note
-        Dispatcher->>HML: _em_hml_template_forward(ID)
-        HML->>Backend: himalaya template forward ID
-        Backend-->>Dispatcher: MML template
-        Dispatcher->>HML: _em_mml_inject_body(template, note)
-        Dispatcher->>Dispatcher: _em_confirm_send() → [y/N/e]
-        alt User confirms
-            Dispatcher->>HML: _em_hml_template_send(mml)
-            HML->>Backend: himalaya message send
-        end
-    else Interactive path (TTY)
-        Dispatcher->>HML: _em_hml_forward(ID)
-        HML->>Backend: script -q himalaya message forward ID
-        Backend->>Editor: opens editor with forwarded message
-        Editor-->>HML: user adds note, sends/discards
+    alt send
+        Cmd->>Cmd: _em_compose_draft(to, subject, text)
+    else reply or forward
+        Cmd->>HML: _em_hml_draft(kind, ID, folder, text, flags)
+        HML->>Backend: message read --json (for the quote headline)
+        HML->>Backend: message reply|forward --json --body-file (nothing is sent)
+        HML-->>Cmd: draft: From, To, Cc, Bcc, Subject, blank line, body
+    end
+    Cmd->>Finish: draft file
+    opt interactive
+        Finish->>User: open the draft in $EDITOR
+    end
+    Finish->>Gate: parse the draft and show it
+    Gate->>User: [y/N/e]
+    alt y
+        Gate-->>Finish: 0, approved copy in $_em_draft
+        Finish->>HML: _em_hml_submit(kind, ID, folder)
+        HML->>Backend: message compose|reply|forward --send --json --to ... --body-file
+    else e
+        Gate->>User: open $EDITOR, then show the draft again
+    else N or Enter
+        Gate-->>Finish: 2, copy saved in $FLOW_DATA_DIR/email-drafts/
     end
 ```
 
-### 4.4 Prompt Layering
+| `_em_draft_finish` returns | Meaning | Draft file |
+|---|---|---|
+| 0 | Sent or queued | Removed |
+| 1 | Not sent (editor, draft or himalaya failed) | Kept, path printed |
+| 2 | Canceled at the prompt | Saved in `$FLOW_DATA_DIR/email-drafts/` |
+| 130 | Interrupted | Kept, path printed |
+
+- **What is sent is what was shown.** The gate parses the file once per preview, and the parsed copy is
+  sent. Later changes to the file have no effect.
+- **The headers in the draft are final.** `em` passes them as flags, so removing an address from Cc
+  removes it from the mail. It accepts From, To, Cc, Bcc and Subject, and refuses any other header.
+- **Threading.** Replies are sent with `message reply <ID>`, so himalaya sets `In-Reply-To` and
+  `References`. `--posting-style none` stops it from quoting the original a second time.
+- **A failed Sent copy counts as sent.** himalaya exits non-zero when the mail went out but saving the
+  copy failed. `em` warns and returns 0, so nobody sends the mail twice.
+- **Signature.** himalaya adds the signature from its own config when it sends. The preview does not show it.
+
+### 4.2 Differences Between himalaya 2 and 3
+
+| | v2 | v3 |
+|---|---|---|
+| `em reply --all` | Exits 69 before any call | Works |
+| Attachments of a forwarded message | Left out, and the preview says how many | Sent, and the preview names them |
+| Flags on the original (answered, forwarded) | Not set | Set |
+
+### 4.3 Prompt Layering
 
 When `--prompt` is used, the AI receives a layered prompt:
 
@@ -467,10 +412,10 @@ sequenceDiagram
 | File | Lines | Purpose | Public Functions | Dependencies |
 |---|---|---|---|---|
 | `lib/dispatchers/email-dispatcher.zsh` | 2918 | Main `em()` dispatcher. Top-level case switch for 30+ subcommands. Configuration defaults. Lazy-sources v2.0 modules. | `em()` | `email-helpers.zsh`, `em-himalaya.zsh`, `em-ai.zsh`, `em-cache.zsh`, `em-render.zsh` |
-| `lib/em-himalaya.zsh` | 574 | Adapter layer. All himalaya CLI specifics live here. Version detection. Input validation. | `_em_hml_check`, `_em_hml_list`, `_em_hml_read`, `_em_hml_send`, `_em_hml_reply`, `_em_hml_template_reply`, `_em_hml_template_send`, `_em_hml_search`, `_em_hml_folders`, `_em_hml_headers`, `_em_hml_move`, `_em_hml_unread_count`, `_em_hml_attachments`, `_em_hml_flags`, `_em_hml_delete`, `_em_hml_expunge`, `_em_hml_idle`, `_em_hml_watch`, `_em_hml_folder_create`, `_em_hml_folder_delete`, `_em_hml_attachment_list`, `_em_hml_attachment_download`, `_em_validate_msg_id`, `_em_validate_folder_name`, `_em_hml_version`, `_em_hml_version_gte`, `_em_require_version`, `_em_hml_version_clear_cache`, `_em_mml_inject_body` | `himalaya` CLI |
+| `lib/em-himalaya.zsh` | 574 | Adapter layer. All himalaya CLI specifics live here. Version detection. Input validation. | `_em_hml_check`, `_em_hml_list`, `_em_hml_read`, `_em_hml_draft`, `_em_hml_submit`, `_em_hml_search`, `_em_hml_folders`, `_em_hml_headers`, `_em_hml_move`, `_em_hml_unread_count`, `_em_hml_attachments`, `_em_hml_flags`, `_em_hml_delete`, `_em_hml_expunge`, `_em_hml_idle`, `_em_hml_watch`, `_em_hml_folder_create`, `_em_hml_folder_delete`, `_em_hml_attachment_list`, `_em_hml_attachment_download`, `_em_validate_msg_id`, `_em_validate_folder_name`, `_em_hml_version`, `_em_hml_version_gte`, `_em_require_version`, `_em_hml_version_clear_cache` | `himalaya` CLI |
 | `lib/em-ics.zsh` | 341 | ICS/iCalendar parser (v2.0 new). RFC 5545 VEVENT extraction. Apple Calendar integration via osascript. | `em_calendar()`, `_em_calendar_help`, `_em_ics_extract_from_msg`, `_em_ics_parse`, `_em_ics_parse_enhanced`, `_em_ics_format_dt`, `_em_ics_display_event`, `_em_ics_create_event` | `em-himalaya.zsh` (`_em_hml_attachment_download`), `osascript`, `python3` (optional) |
 | `lib/em-watch.zsh` | 305 | IMAP IDLE background watcher (v2.0 new). PID lifecycle. Rate-limited notifications. | `em_watch()`, `_em_watch_start`, `_em_watch_stop`, `_em_watch_status`, `_em_watch_log`, `_em_watch_is_running`, `_em_watch_handle_line`, `_em_watch_doctor`, `_em_watch_help` | `himalaya` CLI (`himalaya envelope watch`), `terminal-notifier` |
-| `lib/email-helpers.zsh` | 192 | Config loader (safe parser). Two-phase send safety gate. Draft temp file utilities. Editor integration. | `_em_load_config`, `_em_parse_config_file`, `_em_confirm_send`, `_em_create_draft_file`, `_em_open_in_editor` | None (standalone) |
+| `lib/email-helpers.zsh` | 192 | Config loader (safe parser). Editor integration. | `_em_load_config`, `_em_parse_config_file`, `_em_open_in_editor` | None (standalone) |
 | `lib/em-ai.zsh` | 450 | AI abstraction layer. Backend selection (claude/gemini). Per-operation timeouts. Fallback chain. AI arg validation. | `_em_ai_query`, `_em_ai_validate_extra_args`, `_em_ai_execute`, `_em_ai_backend_for_op`, `_em_ai_timeout_for_op`, `_em_ai_fallback_chain` | `em-cache.zsh`, `claude` CLI (optional), `gemini` CLI (optional) |
 | `lib/em-cache.zsh` | 291 | TTL-based disk cache for AI results. md5-keyed entries per operation type. Background size enforcement. | `_em_cache_dir`, `_em_cache_key`, `_em_cache_get`, `_em_cache_set`, `_em_cache_invalidate`, `_em_cache_clear`, `_em_cache_enforce_cap` | None (pure ZSH + `md5`/`md5sum`) |
 | `lib/em-render.zsh` | 368 | Content-type detection and rendering pipeline. HTML, Markdown, plain, ICS detection. Optional tool chain. | `_em_render`, `_em_render_with`, `_em_render_markdown`, `_em_pager` | `w3m`, `lynx`, `pandoc`, `bat`, `glow` (all optional) |
