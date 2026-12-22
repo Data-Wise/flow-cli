@@ -35,15 +35,14 @@ or any other framework. Choose any installation method that works for you.
 
 ## What's New
 
-### v7.17.2: CI Hardening + PATH Fix
+### v7.17.3: Shell Startup Fixes
 
-- **`uv` tool shims now resolve everywhere** — `~/.local/bin` (where `uv` installs `radian`,
-  `arxiv_latex_cleaner`, etc.) is on `PATH` in non-interactive shells too (scripts, Claude Code),
-  guarded against unbounded growth across nested shells
-- **Homebrew tap releases no longer fail on branch protection** — the release workflow opens a
-  PR + auto-merge instead of pushing directly to `main`
-- **Shipped pipelines are alias-proof** (v7.17.1) — a user alias on a coreutil (e.g. `tr`) could
-  hijack internal pipelines; all 101 sites now use `command tr`
+- **Non-interactive shells load flow-cli again** — `zsh/.zshenv` pointed at a path that no longer
+  exists; scripts, cron jobs and Claude Code's shell tool now get `dash`, `work`, `status`, etc.
+- **One editor everywhere** — `EDITOR` and `VISUAL` are both `nvim`, declared once in `.zshenv`
+- **`PATH` no longer grows on re-source** — five unguarded exports in `.zshrc` now check first
+- **`uv` tool shims resolve everywhere** (v7.17.2) — `~/.local/bin` is on `PATH` in
+  non-interactive shells too
 - **`em undo`** (v7.17.1) — single-step undo of the last `em star`/`flag`/`unflag`/`move`
 
 [Full Changelog](docs/CHANGELOG.md) | [All Releases](https://github.com/Data-Wise/flow-cli/releases)

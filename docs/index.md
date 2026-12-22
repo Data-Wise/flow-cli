@@ -29,9 +29,9 @@ tags:
     **New here?** `setup` walks you through configuration interactively, or run `tutorial` for
     12 hands-on lessons at your own pace — both are guided, no docs required to start.
 
-!!! success "🎉 What's New in v7.17.2"
-    **`uv` tool shims now resolve everywhere** — `~/.local/bin` (where `uv` installs `radian`, `arxiv_latex_cleaner`, etc.) is on `PATH` in non-interactive shells too (scripts, Claude Code), guarded against unbounded growth across nested shells.
-    **Homebrew tap releases no longer fail on branch protection** — the release workflow opens a PR + auto-merge instead of pushing directly to `main`.
+!!! success "🎉 What's New in v7.17.3"
+    **Non-interactive shells load flow-cli again** — `zsh/.zshenv` pointed at a path that no longer exists; scripts, cron jobs and Claude Code's shell tool now get `dash`, `work`, `status`, etc.
+    **`PATH` no longer grows on re-source** — five unguarded exports in `.zshrc` now check first, and `EDITOR`/`VISUAL` are both `nvim`.
     Full details → [Changelog](CHANGELOG.md).
 
 ---
