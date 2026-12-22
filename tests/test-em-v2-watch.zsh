@@ -3,12 +3,12 @@
 # TEST SUITE: Em v2.0 - IMAP Watch
 # ══════════════════════════════════════════════════════════════════════════════
 #
-# Purpose: Validate IMAP watch (push notification) lifecycle, single-instance
-#          enforcement, PID file management, notification sanitization, rate
+# Purpose: Validate that starting a watcher is refused, and for a watcher from
+#          an older version: stop, status, PID file management, notification sanitization, rate
 #          limiting, and security constraints.
 #
 # Functions under test:
-#   _em_watch_start          - Start IMAP watch daemon
+#   _em_watch_start          - Turned off: exits 69
 #   _em_watch_stop           - Stop watch via PID file
 #   _em_watch_status         - Report running/stopped
 #   _em_watch_log            - Show recent log entries
@@ -90,35 +90,26 @@ test_case "_em_watch_handle_line function exists"
 if (( ${+functions[_em_watch_handle_line]} )); then test_pass; else test_fail "_em_watch_handle_line not defined"; fi
 
 # ---------------------------------------------------------------------------
-# Prerequisites
+# Starting is turned off
 # ---------------------------------------------------------------------------
 
-test_case "Watch start checks for terminal-notifier"
-# Remove terminal-notifier mock to simulate missing dependency
-unset -f terminal-notifier 2>/dev/null
-local output=$( PATH="/nonexistent" _em_watch_start 2>&1 )
-local rc=$?
-# Should fail or warn about missing terminal-notifier
-if (( rc != 0 )) || [[ "$output" == *"terminal-notifier"* ]]; then
-    test_pass
+test_case "Watch start exits 69 and starts nothing"
+rm -f "$_EM_WATCH_PID_FILE" "$_EM_WATCH_LOG_FILE"
+local output rc
+output=$(em_watch start INBOX 2>&1); rc=$?
+if (( rc != 69 )); then
+    test_fail "expected exit 69, got $rc: $output"
+elif [[ "$output" != *"not available on himalaya v2/v3"* ]]; then
+    test_fail "no reason given: $output"
+elif [[ -e "$_EM_WATCH_PID_FILE" || -e "$_EM_WATCH_LOG_FILE" ]]; then
+    test_fail "a PID or log file was created"
 else
-    test_fail "Should check for terminal-notifier dependency"
+    test_pass
 fi
-# Restore mock
-terminal-notifier() { echo "notified: $*"; }
 
-# ---------------------------------------------------------------------------
-# Single-instance enforcement
-# ---------------------------------------------------------------------------
-
-test_case "Watch start fails if already running"
-# Simulate a running PID file with current shell PID
-echo "$$" > "$_EM_WATCH_PID_FILE"
-local output=$(_em_watch_start 2>&1)
-local rc=$?
-# Should detect already running (returns 0 with warning, not start new)
-assert_contains "$output" "already" "Should warn about already running"
-rm -f "$_EM_WATCH_PID_FILE"
+test_case "Watch help says start is not available"
+output=$(em_watch help 2>&1)
+assert_contains "$output" "Not available" "help should not offer start"
 test_pass
 
 # ---------------------------------------------------------------------------

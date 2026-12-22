@@ -118,7 +118,7 @@ echo -e "${BOLD}=== PREREQUISITES ===${NC}"
 run_test 1 \
     "himalaya CLI version" \
     "himalaya --version" \
-    "Shows himalaya v1.x with +imap +smtp features"
+    "Shows himalaya v2.x or v3.x with +imap +smtp features"
 
 run_test 2 \
     "himalaya account list" \

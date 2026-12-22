@@ -424,6 +424,12 @@ test_fix_email_confirm_no_skips_install() {
 # CATEGORY 4: _doctor_email_setup Gmail Wizard (4 tests)
 # ══════════════════════════════════════════════════════════════════════════════
 
+# Every key must be one that himalaya 2.2.1 and 3.0.0 both accept; they refuse
+# or ignore the himalaya 1 names (backend.type, message.send.backend.host, ...)
+config_has_known_keys() {
+    ! grep -vE '^(#.*|\[accounts\.default\]|(email|display-name|default|(imap|smtp)\.(server|starttls|sasl\.plain\.(username|password\.command))) = .*|)$' "$1"
+}
+
 test_setup_gmail_generates_config() {
     test_case "setup wizard generates config.toml for Gmail address"
 
@@ -469,7 +475,7 @@ test_setup_gmail_detects_provider() {
 }
 
 test_setup_gmail_uses_oauth2() {
-    test_case "Gmail config uses oauth2 auth type"
+    test_case "Gmail config goes through the OAuth2 proxy"
 
     local input="user@gmail.com\n\n\n\n\n"
 
@@ -477,10 +483,10 @@ test_setup_gmail_uses_oauth2() {
     local config_file="$TEST_XDG/himalaya/config.toml"
 
     if [[ -f "$config_file" ]]; then
-        if grep -q 'auth.type = "oauth2"' "$config_file"; then
+        if grep -q '^imap.server = "imap://127.0.0.1:1993"' "$config_file" && config_has_known_keys "$config_file"; then
             test_pass
         else
-            test_fail "Expected oauth2 auth type in config"
+            test_fail "Expected the proxy address and known keys: $(<$config_file)"
         fi
         rm -f "$config_file"
     else
@@ -520,7 +526,7 @@ test_setup_custom_provider_prompts_servers() {
     local config_file="$TEST_XDG/himalaya/config.toml"
 
     if [[ -f "$config_file" ]]; then
-        if grep -q 'host = "mail.mycorp.com"' "$config_file"; then
+        if grep -q '^imap.server = "imaps://mail.mycorp.com:993"' "$config_file" && grep -q '^smtp.server = "smtp://smtp.mycorp.com:587"' "$config_file" && grep -q '^smtp.starttls = true' "$config_file"; then
             test_pass
         else
             test_fail "Custom IMAP host not in config"
@@ -540,8 +546,8 @@ test_setup_custom_provider_password_auth() {
     local config_file="$TEST_XDG/himalaya/config.toml"
 
     if [[ -f "$config_file" ]]; then
-        if grep -q 'auth.type = "password"' "$config_file" && \
-           grep -q 'security find-generic-password' "$config_file"; then
+        if grep -q '^imap.sasl.plain.password.command = \["security", "find-generic-password", "-s", "himalaya-mycorp.com"' "$config_file" && \
+           config_has_known_keys "$config_file"; then
             test_pass
         else
             test_fail "Expected password auth with keychain command"

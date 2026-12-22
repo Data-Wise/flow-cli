@@ -7,7 +7,7 @@ tags:
 
 # Tutorial: em v2.0 — New Features
 
-em v2.0 ships five new capabilities on top of the core email workflow: a safety gate that previews every outbound email before it leaves, calendar event parsing from ICS attachments, a background IMAP IDLE watcher for desktop notifications, granular attachment handling, and folder management. It also adds email forwarding with AI-generated notes and a `--prompt` flag for AI-guided composition across reply, send, and forward. This tutorial walks through each feature with real commands you can run.
+em v2.0 ships four new capabilities on top of the core email workflow: a safety gate that previews every outbound email before it leaves, calendar event parsing from ICS attachments, granular attachment handling, and folder management. It also adds email forwarding with AI-generated notes and a `--prompt` flag for AI-guided composition across reply, send, and forward. This tutorial walks through each feature with real commands you can run.
 
 **Time:** 20 minutes | **Level:** Intermediate | **Requires:** flow-cli v7.5.0+, himalaya
 
@@ -15,7 +15,7 @@ em v2.0 ships five new capabilities on top of the core email workflow: a safety 
 
 1. Using the send/reply safety gate and when to bypass it
 2. Parsing ICS attachments and adding events to Apple Calendar
-3. Running the IMAP IDLE background watcher for desktop notifications
+3. Why `em watch start` is turned off
 4. Listing and downloading individual attachments by filename
 5. Creating and deleting mail folders with type-to-confirm protection
 6. Understanding version detection and progressive enhancement
@@ -38,7 +38,7 @@ em doctor
   ---  terminal-notifier   brew install terminal-notifier
 ```
 
-The `terminal-notifier` line shows as optional (dashes, not red). Install it now if you want desktop notifications in Step 3:
+The `terminal-notifier` line shows as optional (dashes, not red). Install it if you want `em snooze` reminders:
 
 ```zsh
 brew install terminal-notifier
@@ -167,81 +167,16 @@ em calendar 58
 
 ---
 
-## Step 3: IMAP Watch
+## Step 3: IMAP Watch (Turned Off)
 
-`em watch` runs a background process that monitors a mail folder via IMAP IDLE and delivers macOS desktop notifications when new messages arrive. The watcher survives shell exit.
+`em watch start` is turned off: himalaya 2 and 3 have no watch command. It says so and exits 69.
 
-### Start watching INBOX
-
-```zsh
-em watch start
-```
-
-```text
-  Starting email watcher on folder: INBOX
-  Watcher started (PID 84321, folder: INBOX)
-  Stop: em watch stop
-  Logs: em watch log
-```
-
-Watch a different folder:
-
-```zsh
-em watch start Work
-```
-
-Only one watcher runs at a time. Starting a second one when one is already active shows the current status and exits cleanly:
-
-```text
-  Watch already running (PID 84321)
-```
-
-### Check status
+`em watch stop`, `status` and `log` still work, so you can stop a watcher that an older version started.
 
 ```zsh
 em watch status
-```
-
-```text
-  Email watcher: RUNNING
-  ──────────────────────────────────
-  PID:    84321
-  Folder: INBOX
-  Log:    /Users/you/.flow/em-watch.log
-```
-
-```text
-  Email watcher: STOPPED
-  Start: em watch start [folder]
-```
-
-### View recent activity
-
-```zsh
-em watch log
-```
-
-```text
-  Watch Log (last 20 entries)
-  ──────────────────────────────────
-  [2026-03-10 09:04:11] STARTED watching INBOX (PID 84321)
-  [2026-03-10 09:07:43] NEW: Re: Q2 data analysis — Sarah Chen
-  [2026-03-10 09:07:53] RATE-LIMITED: Project update from Carlos
-```
-
-The rate-limiting line shows when a second notification arrived within 10 seconds of the previous one. The watcher allows a maximum of one desktop notification per 10-second window to avoid notification floods.
-
-### Stop the watcher
-
-```zsh
 em watch stop
 ```
-
-```text
-  Watcher stopped
-```
-
-**Note:** `em watch` is marked experimental. The underlying `himalaya envelope watch` API may change across himalaya versions. Notification content is always sanitized: control characters are stripped, subjects are truncated to 100 characters, and the notification title is always the static string "New Email" — email content never controls the notification title.
 
 ---
 
@@ -480,7 +415,6 @@ After this tutorial, you should be able to:
 
 - [x] Understand the send/reply safety gate and use `--force` when appropriate
 - [x] Run `em calendar <ID>` to extract ICS events and optionally add them to Apple Calendar
-- [x] Start and stop the IMAP IDLE watcher with `em watch start` / `em watch stop`
 - [x] Download a specific file with `em attach get <ID> <filename>`
 - [x] Create folders with `em create-folder` and delete with type-to-confirm protection
 - [x] Understand that version detection is automatic and gates features to the installed himalaya

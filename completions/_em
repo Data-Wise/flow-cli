@@ -31,7 +31,7 @@ _em() {
     'a:Attachments (alias)'
     'calendar:Parse ICS attachment; add to Apple Calendar'
     'cal:Calendar (alias)'
-    'watch:IMAP IDLE background watcher [experimental]'
+    'watch:Stop or inspect the old background watcher [start is turned off]'
     'w:Watch (alias)'
     'create-folder:Create a new mail folder'
     'cf:Create folder (alias)'
@@ -137,7 +137,7 @@ _em() {
           ;;
         watch|w)
           local -a watch_cmds=(
-            'start:Start IMAP IDLE background watcher'
+            'start:Not available with himalaya 2 or 3'
             'stop:Stop the background watcher'
             'status:Show watcher PID and uptime'
             'log:Tail the watcher activity log'

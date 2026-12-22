@@ -340,7 +340,7 @@ ${_C_BLUE}CALENDAR${_C_NC}:
   ${_C_CYAN}em calendar <ID>${_C_NC}    Parse ICS attachment + add to Apple Calendar
 
 ${_C_BLUE}WATCH${_C_NC} ${_C_DIM}[experimental]${_C_NC}:
-  ${_C_CYAN}em watch start${_C_NC}     Start IMAP IDLE notification watcher
+  ${_C_CYAN}em watch start${_C_NC}     Not available with himalaya 2 or 3
   ${_C_CYAN}em watch stop${_C_NC}      Stop watcher
   ${_C_CYAN}em watch status${_C_NC}    Show watcher status
   ${_C_CYAN}em watch log${_C_NC}       Show recent notifications
@@ -3368,7 +3368,7 @@ _em_doctor() {
 
     # Infrastructure
     _em_doctor_check "email-oauth2-proxy" "recommended" "OAuth2 IMAP/SMTP proxy" "pip install email-oauth2-proxy"
-    _em_doctor_check "terminal-notifier"  "recommended" "Desktop notifications (required for em watch)"  "brew install terminal-notifier"
+    _em_doctor_check "terminal-notifier"  "recommended" "Desktop notifications (em snooze reminders)"  "brew install terminal-notifier"
 
     # Optional (AI)
     if [[ "$FLOW_EMAIL_AI" == "claude" ]]; then

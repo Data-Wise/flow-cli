@@ -197,12 +197,12 @@ run_test 10 \
 # Live email tests (require himalaya)
 run_test 11 \
     "em catch <ID> — real email with AI" \
-    "zsh -ic 'source flow.plugin.zsh 2>/dev/null; em ai claude; ID=\$(himalaya message list --output json 2>/dev/null | jq -r \".[0].id\" 2>/dev/null); echo \"Using email #\$ID\"; em catch \$ID'" \
+    "zsh -ic 'source flow.plugin.zsh 2>/dev/null; em ai claude; ID=\$(himalaya envelope list --json 2>/dev/null | jq -r \".envelopes[0].id\" 2>/dev/null); echo \"Using email #\$ID\"; em catch \$ID'" \
     "Reads first email, AI summarizes it, shows Captured: or Capture: message"
 
 run_test 12 \
     "em catch <ID> — AI=none fallback" \
-    "zsh -ic 'source flow.plugin.zsh 2>/dev/null; em ai none; ID=\$(himalaya message list --output json 2>/dev/null | jq -r \".[0].id\" 2>/dev/null); echo \"Using email #\$ID\"; em catch \$ID'" \
+    "zsh -ic 'source flow.plugin.zsh 2>/dev/null; em ai none; ID=\$(himalaya envelope list --json 2>/dev/null | jq -r \".envelopes[0].id\" 2>/dev/null); echo \"Using email #\$ID\"; em catch \$ID'" \
     "Falls back to subject line since AI is disabled. Shows Capture: or Captured:"
 
 run_test 13 \

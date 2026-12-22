@@ -382,7 +382,7 @@ graph TB
     end
 
     subgraph "External"
-        HIMALAYA["himalaya CLI v1.1+"]
+        HIMALAYA["himalaya CLI v2.0+"]
         EDITOR["$EDITOR (nvim)"]
         AIBACKEND["claude -p / gemini"]
     end

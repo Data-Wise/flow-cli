@@ -144,15 +144,7 @@ himalaya supports multiple accounts and authentication methods. See the
 [himalaya configuration guide](https://pimalaya.org/himalaya/cli/latest/configuration/index.html) for complete
 setup instructions.
 
-**Quick Gmail Setup (OAuth2):**
-
-```bash
-# Install OAuth2 proxy for Gmail
-pip install email-oauth2-proxy
-
-# Configure himalaya with Gmail account
-himalaya account configure gmail
-```
+**Gmail or Outlook (OAuth2):** himalaya connects through `email-oauth2-proxy`. See Option B in the [Himalaya Setup Guide](HIMALAYA-SETUP.md).
 
 **Quick IMAP/SMTP Setup:**
 
@@ -163,19 +155,13 @@ Create `~/.config/himalaya/config.toml`:
 default = true
 email = "you@example.com"
 
-backend.type = "imap"
-backend.host = "imap.example.com"
-backend.port = 993
-backend.login = "you@example.com"
-backend.auth.type = "password"
-backend.auth.raw = "your-password-here"  # Or use keychain
+imap.server = "imaps://imap.example.com:993"
+imap.sasl.plain.username = "you@example.com"
+imap.sasl.plain.password.command = ["security", "find-generic-password", "-a", "you@example.com", "-s", "himalaya", "-w"]
 
-sender.type = "smtp"
-sender.host = "smtp.example.com"
-sender.port = 587
-sender.login = "you@example.com"
-sender.auth.type = "password"
-sender.auth.raw = "your-password-here"  # Or use keychain
+smtp.server = "smtps://smtp.example.com:465"
+smtp.sasl.plain.username = "you@example.com"
+smtp.sasl.plain.password.command = ["security", "find-generic-password", "-a", "you@example.com", "-s", "himalaya", "-w"]
 ```
 
 > **Security Note:** Use app-specific passwords or OAuth2 for Gmail/Outlook. Store passwords in your system
@@ -811,60 +797,16 @@ exact datetime precision from the ICS data instead of AI inference.
 
 ---
 
-## IMAP Watch — Background Notifications (v2.0, Experimental)
+## IMAP Watch — Turned Off
 
-`em watch` starts a background IMAP IDLE process that delivers desktop notifications when new
-email arrives.
-
-> **Experimental:** IMAP IDLE support depends on your mail server. Gmail, Fastmail, and most
-> Exchange servers support it. Some servers may disconnect idle connections after a short timeout.
-
-### Starting and Stopping
+`em watch start` is turned off: himalaya 2 and 3 have no watch command. It says so and exits 69.
+`em watch stop`, `status` and `log` still work, so you can stop a watcher that an older version started.
 
 ```bash
-em watch start         # Start background watcher (daemonized)
-em w start             # Alias
-
-em watch stop          # Stop the watcher (sends SIGTERM)
-em watch status        # Show PID, uptime, last activity
-em watch log           # Tail the watcher log
+em watch stop          # Stop an old watcher
+em watch status        # Is one running?
+em watch log           # Last 20 log entries
 ```
-
-**Start output:**
-
-```text
-Starting IMAP watcher for INBOX...
-✅ Watcher started (PID 12345)
-   Notifications via terminal-notifier
-   Log: ~/.local/share/flow/em-watch.log
-```
-
-**Status output:**
-
-```text
-em watch: running (PID 12345, uptime 2h 14m)
-  Folder: INBOX
-  Last activity: 14 minutes ago (3 new messages)
-  Notifications: terminal-notifier ✓
-```
-
-### Notification Behavior
-
-When a new message arrives:
-- A desktop notification appears via `terminal-notifier`
-- Subject is truncated to 60 chars (injection-safe)
-- Notification title is always "New Email" (static, not interpolated from message data)
-- Clicking the notification opens the em dispatcher help
-
-### Requirements
-
-```bash
-brew install terminal-notifier   # Desktop notifications
-em doctor                        # Verify watcher dependencies
-```
-
-> **Note:** `em watch` requires `terminal-notifier` for notifications. Without it, the watcher
-> runs silently in the background and only logs to file.
 
 ---
 
@@ -1811,7 +1753,6 @@ See [himalaya docs](https://pimalaya.org/himalaya/cli/latest/configuration/index
 - `~/.config/himalaya/config.toml` - Main config
 - Multiple accounts supported
 - OAuth2 via email-oauth2-proxy
-- IMAP IDLE for real-time notifications
 
 ## Architecture
 
@@ -1920,8 +1861,8 @@ himalaya account list
 # Test connection
 himalaya envelope list --page-size 1
 
-# Reconfigure if needed
-himalaya account configure
+# Check the account's servers and login
+himalaya account check
 ```
 
 **Common causes:**
@@ -2238,36 +2179,9 @@ Add to Apple Calendar? [y/N]
 
 **Security:** ICS files are limited to 1MB and 10 events per file. AppleScript values are sanitized to prevent injection.
 
-### IMAP Watch (Background Notifications)
+### IMAP Watch (Turned Off)
 
-Monitor your inbox in the background with IMAP IDLE and get desktop notifications for new email:
-
-```bash
-em watch start              # Start background watcher
-em watch stop               # Stop the watcher
-em watch status             # Show PID and uptime
-em watch log                # Tail the watch log
-em w start                  # Alias
-```
-
-**Status output:**
-
-```text
-em watch: running (PID 12345, uptime 2h 14m)
-```
-
-**Requirements:** `terminal-notifier` (`brew install terminal-notifier`) for desktop notifications.
-
-**How it works:**
-
-1. Launches a background subshell that connects to IMAP IDLE
-2. On new email: sends a desktop notification via `terminal-notifier`
-3. PID and log are tracked in `$FLOW_DATA_DIR/email-watch/`
-4. Rate-limited to prevent notification storms (max 1 per 5 seconds)
-
-**Security:** Notification titles use a static "New Email" string (no user-controlled content in `-execute` flag). The `-execute` flag is never used to prevent RCE.
-
-> **Experimental:** `em watch` is marked experimental. It works well for single-account setups but may not handle all IMAP server disconnects gracefully.
+`em watch start` is turned off: himalaya 2 and 3 have no watch command. It says so and exits 69. `em watch stop`, `status` and `log` still work, so you can stop a watcher that an older version started.
 
 ### Enhanced Attachments
 

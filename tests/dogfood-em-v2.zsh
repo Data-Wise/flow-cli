@@ -109,7 +109,7 @@ test_case "No raw 'himalaya' calls outside lib/em-himalaya.zsh"
 if ! _has_em_files; then test_skip "No source files"; fi
 local violations=""
 for f in "${EM_FILES[@]}"; do
-    # Skip the himalaya abstraction layer itself and watch module (uses IMAP IDLE directly)
+    # Skip the himalaya abstraction layer itself and the watch module
     [[ "$f" == *"em-himalaya.zsh" ]] && continue
     [[ "$f" == *"em-watch.zsh" ]] && continue
     # Look for direct himalaya invocations (not in comments, strings, or log messages)

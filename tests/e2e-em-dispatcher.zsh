@@ -343,21 +343,21 @@ test_send_template() {
 }
 run_test "send template generation" "test_send_template"
 
-test_get_user_email() {
+test_get_account() {
     if [[ "$SEND_ENABLED" != "true" ]]; then
         echo "Send tests disabled"
         exit 77
     fi
 
-    local email=$(himalaya account list --output json 2>/dev/null | jq -r '.[0].email // empty')
-    if [[ -n "$email" ]]; then
+    local account=$(himalaya account list --json 2>/dev/null | jq -r '.accounts[0].name // empty')
+    if [[ -n "$account" ]]; then
         return 0
     else
-        echo "Could not get user email"
+        echo "Could not get the account"
         exit 77
     fi
 }
-run_test "get user email for self-send" "test_get_user_email"
+run_test "get account for self-send" "test_get_account"
 
 # Note: Actual send test would be interactive (opens $EDITOR)
 # Skipping in automated mode even with --send flag

@@ -428,7 +428,7 @@ if command -v himalaya &>/dev/null; then
     fi
 
     # em catch with real email (read-only, won't send anything)
-    first_id=$(himalaya message list --output json 2>/dev/null | jq -r '.[0].id // empty' 2>/dev/null || true)
+    first_id=$(himalaya envelope list --json 2>/dev/null | jq -r '.envelopes[0].id // empty' 2>/dev/null || true)
     if [[ -n "$first_id" ]]; then
         output=$(run_zsh "
             export FLOW_EMAIL_AI=none

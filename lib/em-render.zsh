@@ -318,7 +318,7 @@ _em_render_inbox() {
 }
 
 _em_render_inbox_json() {
-    # Structured JSON renderer for himalaya envelope list --output json
+    # Structured JSON renderer for _em_hml_list
     # Schema: {id, flags, subject, from: {name, addr}, date, has_attachment}
     if ! command -v jq &>/dev/null; then
         cat | _em_render_inbox

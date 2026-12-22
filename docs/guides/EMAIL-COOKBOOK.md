@@ -158,32 +158,7 @@ em calendar 55
 
 ## 5. Monitor Email in Background
 
-**Problem:** You want your terminal to notify you when new email arrives while you work, without polling manually.
-
-**Solution:**
-
-```zsh
-# Start the background IMAP IDLE watcher
-em watch start
-
-# Check whether it is running
-em watch status
-# Output: watcher PID 83421 — uptime 4m 32s
-
-# Tail the live log if you want to see activity
-em watch log
-
-# Stop the watcher when done
-em watch stop
-```
-
-**Explanation:**
-
-`em watch` starts an IMAP IDLE process in the background that keeps a persistent connection to your mail server. When new mail arrives, it triggers a desktop notification via `terminal-notifier` (if installed). The PID is written to `.flow/email-watch.pid` so `status` and `stop` can find it across sessions.
-
-> **Note:** `em watch` is experimental in v2.0. It requires `terminal-notifier` for desktop notifications (`brew install terminal-notifier`). Run `em doctor` to verify your setup.
-
-**Pro tip:** Add `em watch start` to your `work` session startup alias so monitoring starts automatically when you begin a work session.
+Not available at the moment. `em watch start` is turned off: himalaya 2 and 3 have no watch command. It says so and exits 69. `em watch stop`, `status` and `log` still work, so you can stop a watcher that an older version started.
 
 ---
 

@@ -137,6 +137,9 @@ and `watch` entries follow the decisions below.
 5. **Disabled features.** `message watch`, `envelope watch` (so `em watch` and `lib/em-watch.zsh`) and
    `flag list` print "not available on himalaya v2/v3" and exit 69. `flag list` stays disabled: nothing
    in `lib/` calls `_em_hml_flags` with `list` (only add and remove are used).
+   **As built (slice 4):** `em watch start` exits 69; `stop`, `status` and `log` stay, so a watcher from an
+   older version can be stopped. The `flow doctor` setup wizard and the sample configs wrote himalaya 1
+   keys; both now use keys that 2 and 3 accept.
 6. **Export consumers:** `em read` raw output, `_em_hml_headers` and `em thread` move to
    `message read --raw`; `em html` and the fzf HTML fallback move to `message read --json` (decoded
    HTML). If real-account checks show the output unusable, that consumer is disabled with exit 69 and

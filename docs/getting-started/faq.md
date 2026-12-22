@@ -507,7 +507,7 @@ flow doctor --fix  # Interactive install
 ### How do I set up email?
 
 1. Install himalaya: `brew install himalaya`
-2. Configure an account: `himalaya account add` (or edit `~/.config/himalaya/config.toml`)
+2. Configure an account: `flow doctor --fix`, or edit `~/.config/himalaya/config.toml`
 3. Test connection: `himalaya envelope list`
 4. Check health: `em doctor`
 
