@@ -3327,7 +3327,7 @@ als           # List all aliases by category
 
 The `em` dispatcher wraps the himalaya CLI with ADHD-friendly email management:
 AI-powered drafting, smart content rendering, fzf browsing, two-phase safety gate, folder CRUD,
-calendar ICS parsing, and IMAP IDLE background watching.
+and calendar ICS parsing.
 
 > **Two interfaces, one backend:** `em` (keyboard-driven, fzf, sub-second) and
 > [himalaya-mcp](https://github.com/Data-Wise/himalaya-mcp) (conversation-driven,
@@ -3370,7 +3370,7 @@ calendar ICS parsing, and IMAP IDLE background watching.
 | `em attach list <ID>` | | List attachments (name, type, size) |
 | `em attach get <ID> <file> [dir]` | | Download a specific named attachment |
 | `em calendar <ID>` | `em cal` | Parse ICS attachment; add to Apple Calendar |
-| `em watch start\|stop\|status\|log` | `em w` | IMAP IDLE background watcher [experimental] |
+| `em watch stop\|status\|log` | `em w` | Old background watcher (`start` is turned off, exits 69) |
 | `em cache stats\|prune\|clear\|warm` | | Manage AI cache |
 | `em ai [backend]` | | Show/switch AI backend (claude, agy, gemini legacy, none, toggle, auto) |
 | `em star <ID>...` | | Toggle starred status per-ID (batch-capable) |
@@ -3407,7 +3407,7 @@ em attach list 42          # List attachments
 em attach get 42 file.ics  # Download specific attachment (v2.0)
 em calendar 42             # Parse ICS and add to Calendar.app (v2.0)
 em create-folder "Work"    # Create mail folder (v2.0)
-em watch start             # Start IMAP IDLE watcher (v2.0, experimental)
+em watch stop              # Stop an old watcher (em watch start is turned off)
 em doctor                  # Check all dependencies
 ```
 

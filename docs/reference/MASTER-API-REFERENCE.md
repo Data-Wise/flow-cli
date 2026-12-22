@@ -6494,7 +6494,7 @@ _em_ics_create_event <summary> <start_dt> <end_dt> [location]
 
 #### `em_watch`
 
-IMAP IDLE background watcher dispatcher.
+Dispatcher for `em watch`. Starting a watcher is turned off.
 
 **Signature:**
 
@@ -6508,26 +6508,21 @@ em_watch <subcommand>
 
 #### `_em_watch_start`
 
-Daemonize the IMAP IDLE watcher process.
+Turned off: himalaya 2 and 3 have no watch command.
 
 **Signature:**
 
 ```zsh
-_em_watch_start
+_em_watch_start [folder]
 ```
 
-**Behavior:**
-- Requires `terminal-notifier` for desktop notifications (optional but recommended)
-- Writes PID to `~/.local/share/flow/em-watch.pid`
-- Writes activity log to `~/.local/share/flow/em-watch.log`
-- Connects to `$FLOW_EMAIL_FOLDER` (default: INBOX) via himalaya IMAP IDLE
-- On new message: fires `terminal-notifier` with static title "New Email" and truncated subject
+**Returns:** `69`, with the reason on stderr
 
 ---
 
 #### `_em_watch_stop`
 
-Stop the background IMAP IDLE watcher.
+Stop a background watcher that an older version started.
 
 **Signature:**
 
@@ -6536,7 +6531,7 @@ _em_watch_stop
 ```
 
 **Behavior:**
-- Reads PID from `~/.local/share/flow/em-watch.pid`
+- Reads PID from `~/.flow/em-watch.pid`
 - Sends `SIGTERM` to the watcher process
 - Removes PID file on success
 
@@ -6544,7 +6539,7 @@ _em_watch_stop
 
 #### `_em_watch_status`
 
-Display watcher status (PID, uptime, last activity).
+Display watcher status (PID, folder, log path).
 
 **Signature:**
 
@@ -6555,10 +6550,11 @@ _em_watch_status
 **Output:**
 
 ```text
-em watch: running (PID 12345, uptime 2h 14m)
+  Email watcher: RUNNING
+  ──────────────────────────────────
+  PID:    12345
   Folder: INBOX
-  Last activity: 14 minutes ago (3 new messages)
-  Notifications: terminal-notifier ✓
+  Log:    /Users/you/.flow/em-watch.log
 ```
 
 ---
@@ -6835,8 +6831,8 @@ Prints usage for `flow handoff`.
 - `_em_ics_format_dt` - Convert ICAL datetime to human-readable format
 - `_em_ics_display_event` - Print formatted event card
 - `_em_ics_create_event` - Add event to Apple Calendar via osascript (injection-safe)
-- `em_watch` - IMAP IDLE dispatcher (start/stop/status/log)
-- `_em_watch_start` - Daemonize IMAP IDLE watcher with desktop notifications
+- `em_watch` - `em watch` dispatcher (start is turned off; stop/status/log)
+- `_em_watch_start` - Turned off: exits 69
 - `_em_watch_stop` - Stop background watcher (SIGTERM + PID file cleanup)
 - `_em_watch_status` - Show watcher PID, uptime, last activity
 - `_em_hml_version` - Return installed himalaya version string

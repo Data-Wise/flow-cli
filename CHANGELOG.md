@@ -11,7 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `em` understands himalaya 2 and 3 version text, and `em folders`, `em create-folder` and `em delete-folder` work with both. `em delete-folder` deletes by exact name, so a mailbox alias in the himalaya config cannot send it to another folder. `em watch` is still being converted
+- `em` understands himalaya 2 and 3 version text, and `em folders`, `em create-folder` and `em delete-folder` work with both. `em delete-folder` deletes by exact name, so a mailbox alias in the himalaya config cannot send it to another folder.
+- `em watch start` is turned off and exits 69: himalaya 2 and 3 have no watch command. `em watch stop`, `status` and `log` still work
+- The `flow doctor --fix` email setup wizard and the sample configs in the docs wrote himalaya 1 settings, which himalaya 2 loads without any server and himalaya 3 refuses. They now work with both
 - `em send`, `em reply` and `em forward` work with himalaya 2 and 3. `em` opens the editor and asks before sending, and sends exactly the recipients, subject and text shown in the preview
 - `em reply --all` exits 69 on himalaya 2, which has no reply-all. Forwards on himalaya 2 leave attachments out, and the preview says so
 - A mail that went out but could not be copied to the Sent folder is reported as sent, so it is not sent twice

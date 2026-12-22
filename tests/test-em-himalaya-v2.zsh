@@ -393,6 +393,14 @@ flag_failure_is_reported() {
 }
 run_check "flag and unflag use lowercase names and the folder"  flag_spelling
 run_check "a failed flag is not reported or recorded as done"   flag_failure_is_reported
+missing_features_say_so() {
+    local out rc
+    out=$(_em_hml_flags list 42 2>&1); rc=$?
+    want_rc 69 $rc && want_text "Listing flags is not available on himalaya v2/v3" "$out" || return 1
+    out=$(em watch start 2>&1); rc=$?
+    want_rc 69 $rc && want_text "Watching a folder is not available on himalaya v2/v3" "$out" && want_calls ""
+}
+run_check "flag list and watch start exit 69 with the reason"   missing_features_say_so
 
 # --- move, delete, purge, restore, undo ---
 MOVED='{"count":1,"queued":false,"errors":[]}'

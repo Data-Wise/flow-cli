@@ -625,8 +625,12 @@ _em_hml_attachments() {
 _em_hml_flags() {
     # Add or remove a flag on a message in the current folder
     # Args: action (add|remove), message_id, flag
-    # Returns: himalaya's exit code; its error goes to stderr
+    # Returns: himalaya's exit code (its error goes to stderr), or 69 for list
     local action="$1" msg_id="$2" flag="${(L)3}"
+    if [[ "$action" == list ]]; then
+        _flow_log_error "Listing flags is not available on himalaya v2/v3" >&2
+        return 69
+    fi
     _em_hml_run flag "$action" -m "${FLOW_EMAIL_FOLDER:-INBOX}" -f "$flag" -- "$msg_id"
 }
 
@@ -748,18 +752,7 @@ _em_hml_expunge() {
 }
 
 # ═══════════════════════════════════════════════════════════════════
-# IMAP IDLE (WATCH)
-# ═══════════════════════════════════════════════════════════════════
-
-_em_hml_idle() {
-    # Start IMAP IDLE watch (blocking)
-    # Args: folder (default: INBOX)
-    local folder="${1:-INBOX}"
-    himalaya message watch --folder "$folder" 2>/dev/null
-}
-
-# ═══════════════════════════════════════════════════════════════════
-# FOLDER CRUD — with -- terminator to prevent arg injection (Finding 7)
+# FOLDERS
 # ═══════════════════════════════════════════════════════════════════
 
 _em_hml_folder_create() {
@@ -850,13 +843,12 @@ _em_hml_attachment_download() {
 }
 
 # ═══════════════════════════════════════════════════════════════════
-# ENVELOPE WATCH (non-blocking wrapper for IMAP IDLE)
+# WATCH (turned off)
 # ═══════════════════════════════════════════════════════════════════
 
 _em_hml_watch() {
-    # Watch a folder for new messages via IMAP IDLE (blocking)
-    # Args: folder (default: INBOX)
-    # Named _em_hml_watch to distinguish from the older _em_hml_idle
-    local folder="${1:-INBOX}"
-    himalaya envelope watch --folder "$folder" 2>/dev/null
+    # himalaya 1 had `envelope watch` and `message watch`; 2 and 3 have neither
+    # Returns: 69
+    _flow_log_error "Watching a folder is not available on himalaya v2/v3" >&2
+    return 69
 }

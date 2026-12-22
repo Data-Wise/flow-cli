@@ -224,9 +224,9 @@ test_em_himalaya_flags_exists() {
     fi
 }
 
-test_em_himalaya_idle_exists() {
-    test_case "_em_hml_idle exists"
-    if (( ${+functions[_em_hml_idle]} )); then
+test_em_himalaya_watch_exists() {
+    test_case "_em_hml_watch exists"
+    if (( ${+functions[_em_hml_watch]} )); then
         test_pass
     else
         test_fail "function not defined"
@@ -1279,7 +1279,7 @@ main() {
     test_em_himalaya_unread_count_exists
     test_em_himalaya_attachments_exists
     test_em_himalaya_flags_exists
-    test_em_himalaya_idle_exists
+    test_em_himalaya_watch_exists
     echo ""
 
     echo "${CYAN}Section 4: AI Layer Functions${RESET}"

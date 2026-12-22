@@ -84,7 +84,6 @@ Create `~/.config/himalaya/config.toml`:
 For providers supporting app passwords (Gmail, Fastmail, etc.):
 
 ```toml
-display-name = "Your Name"
 downloads-dir = "~/Downloads"
 
 [accounts.main]
@@ -92,41 +91,27 @@ default = true
 email = "you@example.com"
 display-name = "Your Name"
 
-# Folder aliases
-folder.aliases.inbox = "INBOX"
-folder.aliases.sent = "Sent"
-folder.aliases.drafts = "Drafts"
-folder.aliases.trash = "Trash"
+# Folder names on the server
+mailbox.alias.inbox = "INBOX"
+mailbox.alias.sent = "Sent"
+mailbox.alias.drafts = "Drafts"
+mailbox.alias.trash = "Trash"
 
-# Display
-envelope.list.page-size = 25
-envelope.list.datetime-fmt = "%F %R"
-envelope.list.datetime-local-tz = true
-
-# Message settings
-message.read.headers = ["From", "To", "Cc", "Subject", "Date"]
-message.write.headers = ["From", "To", "Cc", "Subject"]
 message.send.save-copy = true
-message.delete.style = "folder"
 
-# IMAP
-backend.type = "imap"
-backend.host = "imap.example.com"
-backend.port = 993
-backend.encryption.type = "tls"
-backend.login = "you@example.com"
-backend.auth.type = "password"
-backend.auth.cmd = "security find-generic-password -a you@example.com -s himalaya -w"
+imap.server = "imaps://imap.example.com:993"
+imap.sasl.plain.username = "you@example.com"
+imap.sasl.plain.password.command = ["security", "find-generic-password", "-a", "you@example.com", "-s", "himalaya", "-w"]
 
-# SMTP
-message.send.backend.type = "smtp"
-message.send.backend.host = "smtp.example.com"
-message.send.backend.port = 465
-message.send.backend.encryption.type = "tls"
-message.send.backend.login = "you@example.com"
-message.send.backend.auth.type = "password"
-message.send.backend.auth.cmd = "security find-generic-password -a you@example.com -s himalaya -w"
+smtp.server = "smtps://smtp.example.com:465"
+smtp.sasl.plain.username = "you@example.com"
+smtp.sasl.plain.password.command = ["security", "find-generic-password", "-a", "you@example.com", "-s", "himalaya", "-w"]
 ```
+
+For an SMTP server on port 587, use `smtp.server = "smtp://smtp.example.com:587"` and add `smtp.starttls = true`.
+
+This works with himalaya 2 and 3. Configs written for himalaya 1 (`backend.type`, `message.send.backend.*`, `folder.aliases.*`)
+do not: himalaya 2 loads them without any server, and himalaya 3 refuses them.
 
 Store your app password in macOS Keychain:
 
@@ -178,23 +163,14 @@ local_address = 127.0.0.1:1587
 **3. Configure himalaya** to connect through the proxy (no TLS — proxy handles it):
 
 ```toml
-# IMAP via proxy
-backend.type = "imap"
-backend.host = "127.0.0.1"
-backend.port = 1993
-backend.encryption.type = "none"
-backend.login = "you@example.com"
-backend.auth.type = "password"
-backend.auth.cmd = "echo you@example.com"
+# In [accounts.main]; the servers are the proxy
+imap.server = "imap://127.0.0.1:1993"
+imap.sasl.plain.username = "you@example.com"
+imap.sasl.plain.password.command = ["echo", "you@example.com"]
 
-# SMTP via proxy
-message.send.backend.type = "smtp"
-message.send.backend.host = "127.0.0.1"
-message.send.backend.port = 1587
-message.send.backend.encryption.type = "none"
-message.send.backend.login = "you@example.com"
-message.send.backend.auth.type = "password"
-message.send.backend.auth.cmd = "echo you@example.com"
+smtp.server = "smtp://127.0.0.1:1587"
+smtp.sasl.plain.username = "you@example.com"
+smtp.sasl.plain.password.command = ["echo", "you@example.com"]
 ```
 
 **4. Set up the proxy as a LaunchAgent** (starts on login):
@@ -249,7 +225,7 @@ tail -f ~/.local/share/email-oauth2-proxy/proxy.log
 
 ```bash
 # Check himalaya can connect
-himalaya account doctor
+himalaya account check
 
 # List inbox
 himalaya envelope list

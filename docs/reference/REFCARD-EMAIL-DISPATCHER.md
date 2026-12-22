@@ -101,7 +101,7 @@ mindmap
 | **em attach get** | — | `em attach get <ID> <file> [dir]` | Download a specific named attachment |
 | **em cache** | — | `em cache <action>` | Cache operations (stats, prune, clear, warm) |
 | **em calendar** | `cal` | `em calendar <ID>` | Parse ICS attachment; optionally add to Apple Calendar |
-| **em watch** | `w` | `em watch start\|stop\|status\|log` | IMAP IDLE background watcher [experimental] |
+| **em watch** | `w` | `em watch stop\|status\|log` | Old background watcher (`start` is turned off, exits 69) |
 | **em doctor** | `dr` | `em doctor` | Dependency health check |
 | **em help** | `h, --help` | `em help` | Show all commands |
 | **em delete** | `del, rm` | `em delete <ID> [--folder F] [--query Q] [--pick] [--purge]` | Delete email(s) — move to Trash (`--purge` erases mail already in the trash) |
@@ -147,7 +147,7 @@ graph TD
     A -->|manage ops| F["himalaya delete/move/flag/folder"]
     A -->|safety gate| G["em-safety<br/>Preview → y/N/e"]
     A -->|version detect| H["_em_hml_version<br/>Progressive enhancement"]
-    A -->|watch| I["em-watch<br/>IMAP IDLE + notifications"]
+    A -->|watch| I["em-watch<br/>stop, status, log"]
     D -->|fallback chain| D1["claude"]
     D -->|fallback chain| D2["gemini"]
     E -->|HTML| E1["w3m → lynx → pandoc → bat"]
@@ -582,12 +582,10 @@ em delete-folder "Old Archive"  # Delete folder (type name to confirm)
 em df "Old Archive"             # Alias
 
 # ─────────────────────────────────────────────────────────────
-# IMAP watch / notifications (v2.0: experimental)
-em watch start                  # Start background IMAP IDLE watcher
-em watch stop                   # Stop the background watcher
-em watch status                 # Show watcher PID + uptime
-em watch log                    # Tail the watcher log
-em w start                      # Alias
+# IMAP watch (em watch start is turned off: exits 69)
+em watch stop                   # Stop a watcher started by an older version
+em watch status                 # Is one running?
+em watch log                    # Last 20 log entries
 
 # ─────────────────────────────────────────────────────────────
 # Management
@@ -777,7 +775,8 @@ Takes precedence over global config.
 
 ```bash
 himalaya account list           # Show configured accounts
-himalaya account add            # Add new account (interactive)
+himalaya account check           # Test the connection
+flow doctor --fix               # Write a config if there is none
 ```
 
 For Gmail/OAuth2: `email-oauth2-proxy` recommended (see `em doctor`)
@@ -822,7 +821,7 @@ Pure ZSH dispatcher. 37 public commands. <10ms response.
 - **Himalaya CLI** — IMAP/SMTP backend
 - **email-oauth2-proxy** — OAuth2 for Gmail, Outlook, etc.
 - **render chain** — w3m, lynx, pandoc, bat, glow
-- **terminal-notifier** — Desktop notifications for `em watch` (optional)
+- **terminal-notifier** — Desktop notifications for `em snooze` (optional)
 
 ---
 
@@ -858,7 +857,7 @@ em read 42                      # Use actual ID
 **Solution:**
 
 ```bash
-himalaya account add           # Add account interactively
+flow doctor --fix              # Write a config if there is none
 himalaya account list          # Verify setup
 em doctor                      # Check status
 ```

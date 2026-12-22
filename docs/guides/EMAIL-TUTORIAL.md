@@ -77,19 +77,14 @@ cargo install himalaya
 himalaya --version
 ```
 
-✅ **Expected:** Version number displayed (v1.0.0 or higher)
+✅ **Expected:** Version number displayed (2.0.0 or higher)
 
 ### Step 1.2: Configure himalaya
 
 himalaya needs your email account credentials. It supports IMAP/SMTP with OAuth2 for Gmail, Outlook, etc.
 
-**Quick setup:**
-
-```bash
-himalaya account add
-```
-
-Follow the prompts to configure your email account.
+**Quick setup:** copy the sample `~/.config/himalaya/config.toml` from the [Himalaya Setup Guide](HIMALAYA-SETUP.md), or run
+`flow doctor --fix`, which asks for your address and writes the file.
 
 **For detailed setup instructions:**
 - Gmail: https://pimalaya.org/himalaya/cli/latest/usage/gmail.html
@@ -1967,25 +1962,10 @@ em cal 42    # alias
 # Add to Apple Calendar? [y/N]
 ```
 
-### IMAP Watch (Background Notifications)
+### IMAP Watch (Turned Off)
 
-```bash
-# Start background IMAP IDLE watcher
-em watch start
-
-# Check status
-em watch status
-# → em watch: running (PID 12345, uptime 2h 14m)
-
-# View activity log
-em watch log
-
-# Stop
-em watch stop
-```
-
-> **Experimental:** `em watch` requires `terminal-notifier` for desktop notifications.
-> Run `em doctor` to verify all dependencies.
+`em watch start` is turned off: himalaya 2 and 3 have no watch command. It says so and exits 69.
+`em watch stop`, `status` and `log` still work, so you can stop a watcher that an older version started.
 
 ---
 

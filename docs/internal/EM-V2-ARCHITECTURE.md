@@ -35,9 +35,8 @@ display pipeline.
 - `em-ics.zsh` — Pure ZSH RFC 5545 parser for `.ics` calendar attachments,
   with optional Python `icalendar` fallback and Apple Calendar integration via
   `osascript`.
-- `em-watch.zsh` — Background IMAP IDLE watcher that drives macOS desktop
-  notifications via `terminal-notifier`, with PID file lifecycle management and
-  rate limiting.
+- `em-watch.zsh` — Stops and inspects a background watcher from an older version.
+  Starting one is turned off, because himalaya 2 and 3 have no watch command.
 
 **v2.0 also delivers a comprehensive security hardening pass** covering 14
 identified findings across input validation, config loading, temp file
@@ -69,7 +68,7 @@ graph TB
 
     subgraph "v2.0 Extension Modules (lazy-sourced)"
         ICS["em-ics.zsh<br/>lib/em-ics.zsh<br/>341 lines — ICS/iCalendar parser<br/>em_calendar() public API"]
-        WATCH["em-watch.zsh<br/>lib/em-watch.zsh<br/>305 lines — IMAP IDLE watcher<br/>em_watch() public API"]
+        WATCH["em-watch.zsh<br/>lib/em-watch.zsh<br/>236 lines — old watcher: stop, status, log<br/>em_watch() public API"]
     end
 
     subgraph "Core Support Modules (always loaded)"
@@ -77,7 +76,7 @@ graph TB
         AI["em-ai.zsh<br/>lib/em-ai.zsh<br/>450 lines<br/>Backend selection · Fallback chain · Timeouts"]
         CACHE["em-cache.zsh<br/>lib/em-cache.zsh<br/>291 lines<br/>TTL-based disk cache · md5 keys · Size cap"]
         RENDER["em-render.zsh<br/>lib/em-render.zsh<br/>368 lines<br/>Content-type detection · Renderer chain"]
-        HML["em-himalaya.zsh<br/>lib/em-himalaya.zsh<br/>574 lines<br/>All himalaya CLI specifics isolated here"]
+        HML["em-himalaya.zsh<br/>lib/em-himalaya.zsh<br/>854 lines<br/>All himalaya CLI specifics isolated here"]
     end
 
     subgraph "External Tools"
@@ -352,58 +351,12 @@ sequenceDiagram
     ICS->>ICS: rm -f ics_file (cleanup)
 ```
 
-### 4.6 Watch Flow
+### 4.6 Watch (Turned Off)
 
-The `em watch start` command launches a background ZSH subshell that runs
-`himalaya envelope watch` in IMAP IDLE mode. New envelope lines trigger
-sanitized macOS notifications.
-
-```mermaid
-sequenceDiagram
-    participant User
-    participant Watch as em-watch.zsh<br/>em_watch() / _em_watch_start()
-    participant PIDFile as ~/.flow/em-watch.pid<br/>mode 0600
-    participant BG as Background ZSH subshell
-    participant HML as himalaya envelope watch<br/>(IMAP IDLE, blocking)
-    participant Handler as _em_watch_handle_line()
-    participant Notifier as terminal-notifier
-
-    User->>Watch: em watch start [folder]
-    Watch->>Watch: check terminal-notifier installed
-    Watch->>Watch: check himalaya installed
-    Watch->>Watch: _em_watch_is_running() — check PID file
-    alt Already running
-        Watch-->>User: warning + current status
-    else Not running
-        Watch->>BG: launch background subshell (&!)
-        BG->>PIDFile: write $$ to PID file + chmod 0600
-        BG->>HML: himalaya envelope watch --folder INBOX
-        Watch-->>User: "Watcher started (PID N, folder: INBOX)"
-        loop IMAP IDLE events
-            HML-->>BG: new envelope line
-            BG->>Handler: _em_watch_handle_line(line, last_notify)
-            Handler->>Handler: skip status lines (Watching/Connected)
-            Handler->>Handler: rate limit: <10s since last? skip
-            Handler->>Handler: strip control chars (0x00-0x1f, 0x7f)
-            Handler->>Handler: truncate to 100 chars
-            Handler->>Handler: filter to printable-only
-            Handler->>BG: log "[timestamp] NEW: subject"
-            Handler->>Notifier: terminal-notifier -title "New Email" -message safe_subject -group flow-em-watch
-            Notifier-->>User: macOS desktop notification
-        end
-        alt himalaya watch exits
-            HML-->>BG: exit
-            BG->>BG: log STOPPED
-            BG->>PIDFile: rm pid file
-        end
-    end
-
-    User->>Watch: em watch stop
-    Watch->>PIDFile: read PID
-    Watch->>BG: kill PID (SIGTERM, then SIGKILL if needed)
-    Watch->>PIDFile: rm pid file
-    Watch-->>User: "Watcher stopped"
-```
+`em watch start` calls `_em_hml_watch()`, which prints "not available on himalaya v2/v3" and returns 69.
+himalaya 1 had `envelope watch`; 2 and 3 have no such command. `stop`, `status` and `log` read
+`~/.flow/em-watch.pid` and `~/.flow/em-watch.log`, so a watcher started by an older version can still be
+stopped. `_em_watch_handle_line()` (rate limit, subject sanitizing) has no caller and stays for a rebuild.
 
 ---
 
@@ -412,9 +365,9 @@ sequenceDiagram
 | File | Lines | Purpose | Public Functions | Dependencies |
 |---|---|---|---|---|
 | `lib/dispatchers/email-dispatcher.zsh` | 2918 | Main `em()` dispatcher. Top-level case switch for 30+ subcommands. Configuration defaults. Lazy-sources v2.0 modules. | `em()` | `email-helpers.zsh`, `em-himalaya.zsh`, `em-ai.zsh`, `em-cache.zsh`, `em-render.zsh` |
-| `lib/em-himalaya.zsh` | 574 | Adapter layer. All himalaya CLI specifics live here. Version detection. Input validation. | `_em_hml_check`, `_em_hml_list`, `_em_hml_read`, `_em_hml_draft`, `_em_hml_submit`, `_em_hml_search`, `_em_hml_folders`, `_em_hml_headers`, `_em_hml_move`, `_em_hml_unread_count`, `_em_hml_attachments`, `_em_hml_flags`, `_em_hml_delete`, `_em_hml_expunge`, `_em_hml_idle`, `_em_hml_watch`, `_em_hml_folder_create`, `_em_hml_folder_delete`, `_em_hml_attachment_list`, `_em_hml_attachment_download`, `_em_validate_msg_id`, `_em_validate_folder_name`, `_em_hml_version`, `_em_hml_version_gte`, `_em_require_version`, `_em_hml_version_clear_cache` | `himalaya` CLI |
+| `lib/em-himalaya.zsh` | 854 | Adapter layer. All himalaya CLI specifics live here. Version detection. Input validation. | `_em_hml_check`, `_em_hml_list`, `_em_hml_read`, `_em_hml_draft`, `_em_hml_submit`, `_em_hml_search`, `_em_hml_folders`, `_em_hml_headers`, `_em_hml_move`, `_em_hml_unread_count`, `_em_hml_attachments`, `_em_hml_flags`, `_em_hml_delete`, `_em_hml_expunge`, `_em_hml_watch`, `_em_hml_folder_create`, `_em_hml_folder_delete`, `_em_hml_attachment_list`, `_em_hml_attachment_download`, `_em_validate_msg_id`, `_em_validate_folder_name`, `_em_hml_version`, `_em_hml_version_gte`, `_em_require_version`, `_em_hml_version_clear_cache` | `himalaya` CLI |
 | `lib/em-ics.zsh` | 341 | ICS/iCalendar parser (v2.0 new). RFC 5545 VEVENT extraction. Apple Calendar integration via osascript. | `em_calendar()`, `_em_calendar_help`, `_em_ics_extract_from_msg`, `_em_ics_parse`, `_em_ics_parse_enhanced`, `_em_ics_format_dt`, `_em_ics_display_event`, `_em_ics_create_event` | `em-himalaya.zsh` (`_em_hml_attachment_download`), `osascript`, `python3` (optional) |
-| `lib/em-watch.zsh` | 305 | IMAP IDLE background watcher (v2.0 new). PID lifecycle. Rate-limited notifications. | `em_watch()`, `_em_watch_start`, `_em_watch_stop`, `_em_watch_status`, `_em_watch_log`, `_em_watch_is_running`, `_em_watch_handle_line`, `_em_watch_doctor`, `_em_watch_help` | `himalaya` CLI (`himalaya envelope watch`), `terminal-notifier` |
+| `lib/em-watch.zsh` | 236 | Old background watcher: stop, status, log. Starting one is turned off. | `em_watch()`, `_em_watch_start`, `_em_watch_stop`, `_em_watch_status`, `_em_watch_log`, `_em_watch_is_running`, `_em_watch_handle_line`, `_em_watch_doctor`, `_em_watch_help` | `terminal-notifier` |
 | `lib/email-helpers.zsh` | 192 | Config loader (safe parser). Editor integration. | `_em_load_config`, `_em_parse_config_file`, `_em_open_in_editor` | None (standalone) |
 | `lib/em-ai.zsh` | 450 | AI abstraction layer. Backend selection (claude/gemini). Per-operation timeouts. Fallback chain. AI arg validation. | `_em_ai_query`, `_em_ai_validate_extra_args`, `_em_ai_execute`, `_em_ai_backend_for_op`, `_em_ai_timeout_for_op`, `_em_ai_fallback_chain` | `em-cache.zsh`, `claude` CLI (optional), `gemini` CLI (optional) |
 | `lib/em-cache.zsh` | 291 | TTL-based disk cache for AI results. md5-keyed entries per operation type. Background size enforcement. | `_em_cache_dir`, `_em_cache_key`, `_em_cache_get`, `_em_cache_set`, `_em_cache_invalidate`, `_em_cache_clear`, `_em_cache_enforce_cap` | None (pure ZSH + `md5`/`md5sum`) |
@@ -467,66 +420,25 @@ user's configured state directory.
 
 ## 6. Version Detection and Progressive Enhancement
 
-The `_em_hml_version` function in `lib/em-himalaya.zsh` implements a
-session-scoped cache for the himalaya version string, avoiding repeated
-subprocess forks on every operation.
+`em` needs himalaya 2.0.0 or newer (`_EM_HML_MIN_VERSION` in `lib/em-himalaya.zsh`).
 
-```zsh
-# lib/em-himalaya.zsh, lines 112–147
-typeset -g _EM_HML_VERSION=""   # session-scoped, persists across em() calls
+- `_em_hml_parse_version` reads the version from the first line of `himalaya --version`
+  (`himalaya v3.0.0 +imap +smtp` gives `3.0.0`).
+- `_em_hml_version_load` caches it for the session. The cache is valid while the binary's path and
+  file time stay the same, so an upgrade is noticed without a new shell. Call it directly, not in
+  `$(...)`, or the cache is lost.
+- `_em_hml_version_gte "2.0.0"` compares segment by segment as numbers (`1.9.0 < 1.10.0`).
+- `_em_require_version "2.0.0" "em"` prints what is installed and returns 69 when it is too old.
 
-_em_hml_version() {
-    # Returns cached version on second+ call — zero disk I/O
-    if [[ -n "$_EM_HML_VERSION" ]]; then
-        echo "$_EM_HML_VERSION"; return 0
-    fi
-    local raw; raw=$(himalaya --version 2>/dev/null)
-    local version; version="${raw##* }"
-    # Validate: must match X.Y.Z pattern
-    if [[ ! "$version" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then return 1; fi
-    _EM_HML_VERSION="$version"
-    echo "$version"
-}
-```
+Differences between 2 and 3 are listed in section 4.2. A feature that a version lacks prints
+"not available" and returns 69.
 
-### Version Comparison
+### What Each Feature Needs
 
-`_em_hml_version_gte` performs a numeric per-segment comparison that correctly
-handles minor version rollovers (e.g., `1.9.0 < 1.10.0`):
-
-```zsh
-# Pads shorter version array with zeros
-# Returns 0 if installed >= min_version
-_em_hml_version_gte "1.2.0"
-```
-
-### Feature Gating Pattern
-
-Features that require a minimum himalaya version use `_em_require_version` as
-a guard at the top of the function:
-
-```zsh
-# Example: attachment JSON output requires v1.2+
-_em_hml_attachment_list() {
-    if ! _em_validate_msg_id "$msg_id"; then return 1; fi
-    if _em_hml_version_gte "1.2.0"; then
-        himalaya attachment list --output json "$msg_id" 2>/dev/null
-    else
-        himalaya attachment list "$msg_id" 2>/dev/null
-    fi
-}
-```
-
-### Progressive Enhancement Matrix
-
-The himalaya 1.x rows are history: `em` now needs himalaya 2.0 or newer, and attachment listing exits 69 until it is converted
-(see `docs/specs/SPEC-em-himalaya-v2-2026-12-20.md`).
-
-| Feature | Min Version | Fallback Behavior |
+| Feature | Needs | Without it |
 |---|---|---|
-| Attachment JSON output | himalaya 1.2.0 | Plain text output |
-| HTML export via `message export` | himalaya 1.1.0 | Plain text only |
-| IMAP IDLE via `envelope watch` | himalaya 1.0+ | Not available |
+| Reply-all, attachments in forwards | himalaya 3 | exits 69; forwards say what was left out |
+| Watching a folder | none | `em watch start` exits 69 |
 | ICS Python parser | python3 + icalendar | Pure ZSH RFC 5545 parser |
 | HTML rendering (w3m) | w3m available | lynx → pandoc → bat → cat |
 | Markdown rendering (glow) | glow available | bat → cat |

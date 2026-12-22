@@ -146,7 +146,7 @@ adapter_fns=(
     _em_hml_unread_count
     _em_hml_attachments
     _em_hml_flags
-    _em_hml_idle
+    _em_hml_watch
 )
 
 for fn in "${adapter_fns[@]}"; do

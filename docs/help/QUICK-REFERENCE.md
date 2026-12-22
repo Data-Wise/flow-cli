@@ -1313,16 +1313,13 @@ em calendar 42
 em cal 42                        # alias
 ```
 
-### IMAP Watch (v2.0, experimental)
+### IMAP Watch (turned off)
 
 ```bash
-# Start background IMAP IDLE watcher (desktop notifications)
-em watch start
-em w start                       # alias
-
-em watch stop                    # Stop watcher
-em watch status                  # Show PID + uptime
-em watch log                     # Tail activity log
+# em watch start exits 69: himalaya 2 and 3 have no watch command
+em watch stop                    # Stop a watcher started by an older version
+em watch status                  # Is one running?
+em watch log                     # Last 20 log entries
 ```
 
 ### Manage

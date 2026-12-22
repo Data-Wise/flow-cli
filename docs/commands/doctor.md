@@ -364,24 +364,24 @@ When running `--fix` mode with no himalaya config found, `flow doctor` offers a 
 ```bash
 $ flow doctor --fix
 
-📧 Email Setup Wizard
-No himalaya configuration found.
+📧 Email Setup
 
-Email address: user@gmail.com
-✓ Detected provider: Gmail
+? Email address: user@gmail.com
+✓ Detected Gmail (OAuth2 recommended)
+? IMAP server [imap.gmail.com]:
+? IMAP port [993]:
+? SMTP server [smtp.gmail.com]:
+? SMTP port [587]:
 
-Setting up Gmail with OAuth2...
-  IMAP: imap.gmail.com:993
-  SMTP: smtp.gmail.com:465
+✓ Config written to ~/.config/himalaya/config.toml
 
-Generated: ~/.config/himalaya/config.toml
+OAuth2 setup:
+  ✓ email-oauth2-proxy installed
+  Make it listen on 127.0.0.1:1993 (IMAP) and 127.0.0.1:1587 (SMTP)
 
-Set up OAuth2 proxy for Gmail? (Y/n) y
-⏳ Configuring email-oauth2-proxy...
-✓ OAuth2 proxy configured
-
-Testing connectivity...
-✓ IMAP connection OK
+Testing connection...
+✓ Account config valid
+✓ IMAP connected
 ```
 
 The wizard auto-detects providers (Gmail, Outlook, Yahoo, iCloud) and configures appropriate IMAP/SMTP settings.

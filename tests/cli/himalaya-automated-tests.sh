@@ -61,11 +61,11 @@ else
     log_fail "himalaya CLI not found in PATH"
 fi
 
-# Test: himalaya version is 1.x
-if himalaya --version 2>/dev/null | grep -q "^himalaya v1\."; then
-    log_pass "himalaya version is 1.x: $(himalaya --version 2>/dev/null | head -1)"
+# Test: himalaya version is 2.x or 3.x
+if himalaya --version 2>/dev/null | grep -qE "^himalaya v?[23]\."; then
+    log_pass "himalaya version is supported: $(himalaya --version 2>/dev/null | head -1)"
 else
-    log_fail "himalaya version not 1.x or unavailable"
+    log_fail "himalaya version not 2.x or 3.x, or unavailable"
 fi
 
 # Test: claude CLI installed
